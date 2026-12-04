@@ -1,7 +1,7 @@
 # decimalx Wire / Storage 边界（生产政策）
 
 **Status**：Policy · wire schema **v1**（字段形状冻结；非 crates.io package stable）  
-**Package**：`decimalx` 0.1.x  
+**Package**：`decimalx` 0.2.0<br>
 **常量**：[`WIRE_SCHEMA_VERSION`](../src/lib.rs) = `1`
 
 | 边界 | 当前事实 | 稳定承诺 |
@@ -15,7 +15,7 @@
 
 生产规则：
 
-1. 金额入口 `try_new` / `parse` / `validate`；运算 **仅** `checked_*`。
+1. 金额入口 `try_new` / `parse`；运算 **仅** `checked_*`。
 2. 资金路径禁用 panicking `+` / `-` / `*` / `rescale`；默认关闭 `panicking-ops` feature。
 3. panicking 运算符 `impl Add/Sub/Mul` 仅在 feature **`panicking-ops`** 下公开，**默认关闭**。
 4. 不得仅凭 derive 或 100% 行覆盖宣称 package stable / crates.io Production Ready。
