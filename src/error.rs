@@ -10,11 +10,11 @@ use std::fmt;
 /// 十进制运算与构造错误（可分类；用户可见 `Display` 为中文）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecimalError {
-    /// scale 超出 [`MAX_SCALE`]。
+    /// scale 超出 [`crate::MAX_SCALE`]。
     ScaleOutOfRange {
         /// 实际 scale。
         scale: u8,
-        /// 允许的最大 scale（[`MAX_SCALE`]）。
+        /// 允许的最大 scale（[`crate::MAX_SCALE`]）。
         max: u8,
     },
     /// mantissa 解析或运算溢出。
