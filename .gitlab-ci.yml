@@ -33,7 +33,7 @@ decimalx-prod-live:
   variables:
     DECIMALX_LIVE_PROFILE: "production"
   artifacts:
-    when: always
+    when: on_success
     expire_in: 30 days
     paths:
       - decimalx-live-receipt.json
@@ -42,11 +42,19 @@ decimalx-prod-live:
     - tar -xJf node-v22.23.5-linux-x64.tar.xz -C /usr/local --strip-components=1
     - rm -f node-v22.23.5-linux-x64.tar.xz
     - |
-      node scripts/prod-live-receipt.mjs
-      test -s decimalx-live-receipt.json
-      grep -q '"trust_level": "E1"' decimalx-live-receipt.json
-      grep -q '"commit_sha"' decimalx-live-receipt.json
-      grep -q "${CI_COMMIT_SHA}" decimalx-live-receipt.json
-      cargo run --example decimalx_basic | tee /tmp/decimalx-live.out
-      grep -q 'decimalx-consumer: ok' /tmp/decimalx-live.out
-      grep -q 'profile=production' /tmp/decimalx-live.out
+      if ! cargo run --example decimalx_basic > /tmp/decimalx-live.out; then
+        cat /tmp/decimalx-live.out
+        exit 1
+      fi
+      cat /tmp/decimalx-live.out
+    - >-
+      grep -Fq 'decimalx-consumer: ok' /tmp/decimalx-live.out
+    - grep -Fq 'profile=production' /tmp/decimalx-live.out
+    - node scripts/prod-live-receipt.mjs
+    - test -s decimalx-live-receipt.json
+    - >-
+      grep -Fq '"trust_level": "E1"' decimalx-live-receipt.json
+    - >-
+      grep -Fq '"dry_run": false' decimalx-live-receipt.json
+    - >-
+      grep -Fq "\"commit_sha\": \"${CI_COMMIT_SHA}\"" decimalx-live-receipt.json
