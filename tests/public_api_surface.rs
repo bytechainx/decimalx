@@ -1,6 +1,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
 //! decimalx 公开消费面：构造器、四则、newtypes、Money/Currency、错误与舍入。
 
+use decimalx::wire::strict::{
+    DecimalWireV1Strict, format_strict_decimal_json, parse_strict_decimal_json,
+    validate_canonical_i128_str,
+};
+use decimalx::wire::{MoneyWireV2, TickWireV2, WIRE_SCHEMA_VERSION_V2};
 use decimalx::{
     Currency, Decimal, DecimalError, DecimalErrorKind, DecimalResult, MAX_PARSE_INPUT_BYTES,
     MAX_SCALE, Money, Price, Qty, Ratio, RoundingStrategy, TECH_MAX_POW10_EXP, WIRE_SCHEMA_VERSION,
@@ -14,6 +19,7 @@ fn constants_and_limits() {
     assert_eq!(MAX_PARSE_INPUT_BYTES, 1024);
     assert_eq!(TECH_MAX_POW10_EXP, 38);
     assert_eq!(WIRE_SCHEMA_VERSION, 1);
+    assert_eq!(WIRE_SCHEMA_VERSION_V2, 2);
 }
 
 #[test]
@@ -55,6 +61,23 @@ fn decimal_construct_ops_normalize() {
     assert_eq!(a.checked_add(b).unwrap().mantissa(), 13);
     assert_eq!(a.checked_sub(b).unwrap().mantissa(), 7);
     assert_eq!(a.checked_mul(b).unwrap().mantissa(), 30);
+
+    // checked_neg / checked_rem / checked_sum
+    assert_eq!(a.checked_neg(), Some(Decimal::new(-10, 0)));
+    assert_eq!(Decimal::MIN.checked_neg(), None);
+    assert_eq!(a.checked_rem(b).unwrap(), Decimal::new(1, 0));
+    assert_eq!(Decimal::checked_sum([a, b]).unwrap(), Decimal::new(13, 0));
+
+    // wire::strict 与 wire v2 公开面
+    assert_eq!(validate_canonical_i128_str("-42").unwrap(), -42);
+    let strict_json = format_strict_decimal_json(d);
+    assert_eq!(parse_strict_decimal_json(&strict_json).unwrap(), d);
+    let strict_wire = DecimalWireV1Strict::from_decimal(d);
+    assert_eq!(strict_wire.to_decimal().unwrap(), d);
+    let money_v2 = MoneyWireV2::from_money(Money::new(d, Currency::from_str("USD").unwrap()));
+    assert_eq!(money_v2.currency, "USD");
+    let tick_v2 = TickWireV2::try_new("BTCUSDT", a, b, 1_700_000_000_123_000_000).unwrap();
+    assert_eq!(tick_v2.ts_i64().unwrap(), 1_700_000_000_123_000_000);
 
     // 除零
     let div0 = a.checked_div(Decimal::ZERO, RoundingStrategy::Floor).unwrap_err();

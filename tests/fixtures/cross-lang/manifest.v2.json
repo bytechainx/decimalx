@@ -1,0 +1,9 @@
+{
+  "$schema": "wire-cross-lang-v2",
+  "schema_version": 2,
+  "samples": [
+    "money_usd.v2.json",
+    "tick_bid_ask.v2.json"
+  ],
+  "notes": "RFC cross-language wire v2 样例；currency 为 3 字母大写 ASCII 字符串，ts 为规范 i64 字符串，mantissa 为严格十进制整数字符串。"
+}

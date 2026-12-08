@@ -40,6 +40,7 @@ mod error;
 pub mod serde_str;
 mod text;
 mod types;
+pub mod wire;
 
 pub use error::{DecimalError, DecimalErrorKind};
 pub use types::{Currency, Money, Price, Qty, Ratio};
@@ -314,6 +315,33 @@ impl Decimal {
             .checked_add(rhs.scale)
             .ok_or(DecimalError::ScaleOutOfRange { scale: u8::MAX, max: MAX_SCALE })?;
         Decimal { mantissa, scale }.finish()
+    }
+
+    /// 取反：`mantissa` 取相反数、`scale` 不变；`i128::MIN` 溢出时返回 `None`。
+    #[must_use]
+    pub fn checked_neg(self) -> Option<Self> {
+        self.mantissa.checked_neg().map(|mantissa| Self { mantissa, scale: self.scale })
+    }
+
+    /// 求余：scale 对齐到较大值后做截断求余（余数与被除数同号）；除零或溢出返回 `Err`。
+    pub fn checked_rem(self, rhs: Self) -> DecimalResult<Self> {
+        if rhs.mantissa == 0 {
+            return Err(DecimalError::DivisionByZero);
+        }
+        let scale = self.scale.max(rhs.scale);
+        let a = self.try_align_scale(scale)?;
+        let b = rhs.try_align_scale(scale)?;
+        let mantissa = a.mantissa.checked_rem(b.mantissa).ok_or(DecimalError::MantissaOverflow)?;
+        Self { mantissa, scale }.finish()
+    }
+
+    /// 受检迭代求和：依次调用 [`Self::checked_add`]，空迭代器返回 [`Self::ZERO`]，任一步溢出返回 `Err`。
+    pub fn checked_sum<I: IntoIterator<Item = Self>>(iter: I) -> DecimalResult<Self> {
+        let mut acc = Self::ZERO;
+        for item in iter {
+            acc = acc.checked_add(item)?;
+        }
+        Ok(acc)
     }
 
     /// 除法：必须显式指定舍入策略（ADR-006 `checked_div`）。

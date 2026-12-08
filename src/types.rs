@@ -4,6 +4,23 @@ use super::*;
 use ::serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 /// 价格（newtype，spec §4.2）。内部值私有，仅能包裹已校验 [`Decimal`]。
+///
+/// 与 [`Qty`] 为独立 newtype，不可隐式混用或跨类型传参：
+///
+/// ```compile_fail
+/// use decimalx::{Decimal, Price, Qty};
+///
+/// fn take_price(_price: Price) {}
+/// let qty = Qty::new(Decimal::new(100, 0));
+/// take_price(qty);
+/// ```
+///
+/// ```compile_fail
+/// use decimalx::{Decimal, Price, Qty};
+///
+/// let price = Price::new(Decimal::new(100, 2));
+/// let _qty: Qty = price.into();
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Price(Decimal);
@@ -24,6 +41,16 @@ impl Price {
 }
 
 /// 数量（newtype，spec §4.2）。
+///
+/// 与 [`Price`] 为独立 newtype，不可隐式混用或跨类型传参：
+///
+/// ```compile_fail
+/// use decimalx::{Decimal, Price, Qty};
+///
+/// fn take_qty(_qty: Qty) {}
+/// let price = Price::new(Decimal::new(50_000, 0));
+/// take_qty(price);
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Qty(Decimal);
