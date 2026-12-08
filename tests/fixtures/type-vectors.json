@@ -1,0 +1,870 @@
+{
+  "schema_version": 1,
+  "status": "CANDIDATE",
+  "scope": "Feature 040 cross-language golden vectors (strict new writes + units + temporal + storage + protocol presence + Redis lex order + strict JSON wire)",
+  "cases": [
+    {
+      "id": "D-zero",
+      "op": "decimal_wire",
+      "input": { "mantissa": "0", "scale": 0 },
+      "expected": { "ok": true, "value": "0:0" }
+    },
+    {
+      "id": "D-negative",
+      "op": "decimal_wire",
+      "input": { "mantissa": "-1", "scale": 18 },
+      "expected": { "ok": true, "value": "-1:18" }
+    },
+    {
+      "id": "D-max",
+      "op": "decimal_wire",
+      "input": { "mantissa": "170141183460469231731687303715884105727", "scale": 18 },
+      "expected": { "ok": true, "value": "170141183460469231731687303715884105727:18" }
+    },
+    {
+      "id": "D-min",
+      "op": "decimal_wire",
+      "input": { "mantissa": "-170141183460469231731687303715884105728", "scale": 0 },
+      "expected": { "ok": true, "value": "-170141183460469231731687303715884105728:0" }
+    },
+    {
+      "id": "D-trailing",
+      "op": "decimal_wire",
+      "input": { "mantissa": "100", "scale": 2 },
+      "expected": { "ok": true, "value": "100:2" }
+    },
+    {
+      "id": "D-js-large",
+      "op": "decimal_wire",
+      "input": { "mantissa": "9007199254740993", "scale": 0 },
+      "expected": { "ok": true, "value": "9007199254740993:0" }
+    },
+    {
+      "id": "D-scale19",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1", "scale": 19 },
+      "expected": { "ok": false, "error": "SCALE_RANGE" }
+    },
+    {
+      "id": "D-scale-negative",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1", "scale": -1 },
+      "expected": { "ok": false, "error": "SCALE_RANGE" }
+    },
+    {
+      "id": "D-scale-fraction",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1", "scale": 1.5 },
+      "expected": { "ok": false, "error": "SCALE_RANGE" }
+    },
+    {
+      "id": "D-max-plus",
+      "op": "decimal_wire",
+      "input": { "mantissa": "170141183460469231731687303715884105728", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "D-min-minus",
+      "op": "decimal_wire",
+      "input": { "mantissa": "-170141183460469231731687303715884105729", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "D-legacy-number",
+      "op": "decimal_wire",
+      "input": { "mantissa": 1, "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "D-leading-zero",
+      "op": "decimal_wire",
+      "input": { "mantissa": "01", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "D-negative-zero",
+      "op": "decimal_wire",
+      "input": { "mantissa": "-0", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "D-scientific",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1e3", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "D-newline",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1\n", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "D-extra",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1", "scale": 0, "extra": 1 },
+      "expected": { "ok": false, "error": "DECIMAL_SHAPE" }
+    },
+    {
+      "id": "D-41-digits-pos",
+      "op": "decimal_wire",
+      "input": { "mantissa": "10000000000000000000000000000000000000000", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "D-41-digits-neg",
+      "op": "decimal_wire",
+      "input": { "mantissa": "-10000000000000000000000000000000000000000", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "D-plus-sign",
+      "op": "decimal_wire",
+      "input": { "mantissa": "+1", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "D-whitespace",
+      "op": "decimal_wire",
+      "input": { "mantissa": " 1", "scale": 0 },
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "D-scale-string",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1", "scale": "2" },
+      "expected": { "ok": false, "error": "SCALE_RANGE" }
+    },
+    {
+      "id": "D-scale-bool",
+      "op": "decimal_wire",
+      "input": { "mantissa": "1", "scale": true },
+      "expected": { "ok": false, "error": "SCALE_RANGE" }
+    },
+    {
+      "id": "P-expand",
+      "op": "fixed_projection",
+      "input": { "mantissa": "123", "scale": 2 },
+      "p": 38,
+      "s": 18,
+      "expected": { "ok": true, "value": "1230000000000000000" }
+    },
+    {
+      "id": "P-trim-zero",
+      "op": "fixed_projection",
+      "input": { "mantissa": "100", "scale": 2 },
+      "p": 5,
+      "s": 0,
+      "expected": { "ok": true, "value": "1" }
+    },
+    {
+      "id": "P-negative-exact",
+      "op": "fixed_projection",
+      "input": { "mantissa": "-100", "scale": 2 },
+      "p": 5,
+      "s": 0,
+      "expected": { "ok": true, "value": "-1" }
+    },
+    {
+      "id": "P-loss",
+      "op": "fixed_projection",
+      "input": { "mantissa": "123", "scale": 3 },
+      "p": 10,
+      "s": 2,
+      "expected": { "ok": false, "error": "PRECISION_LOSS" }
+    },
+    {
+      "id": "P-negative-loss",
+      "op": "fixed_projection",
+      "input": { "mantissa": "-1", "scale": 3 },
+      "p": 10,
+      "s": 2,
+      "expected": { "ok": false, "error": "PRECISION_LOSS" }
+    },
+    {
+      "id": "P-edge",
+      "op": "fixed_projection",
+      "input": { "mantissa": "99999999999999999999999999999999999999", "scale": 18 },
+      "p": 38,
+      "s": 18,
+      "expected": { "ok": true, "value": "99999999999999999999999999999999999999" }
+    },
+    {
+      "id": "P-overflow",
+      "op": "fixed_projection",
+      "input": { "mantissa": "100000000000000000000", "scale": 0 },
+      "p": 38,
+      "s": 18,
+      "expected": { "ok": false, "error": "PHYSICAL_RANGE" }
+    },
+    {
+      "id": "P-i128-not-p38",
+      "op": "fixed_projection",
+      "input": { "mantissa": "170141183460469231731687303715884105727", "scale": 0 },
+      "p": 38,
+      "s": 0,
+      "expected": { "ok": false, "error": "PHYSICAL_RANGE" }
+    },
+    {
+      "id": "P-invalid-profile",
+      "op": "fixed_projection",
+      "input": { "mantissa": "1", "scale": 0 },
+      "p": 2,
+      "s": 3,
+      "expected": { "ok": false, "error": "PROFILE_RANGE" }
+    },
+    {
+      "id": "P-neg-edge",
+      "op": "fixed_projection",
+      "input": { "mantissa": "-99999999999999999999999999999999999999", "scale": 18 },
+      "p": 38,
+      "s": 18,
+      "expected": { "ok": true, "value": "-99999999999999999999999999999999999999" }
+    },
+    {
+      "id": "P-neg-overflow",
+      "op": "fixed_projection",
+      "input": { "mantissa": "-100000000000000000000", "scale": 0 },
+      "p": 38,
+      "s": 18,
+      "expected": { "ok": false, "error": "PHYSICAL_RANGE" }
+    },
+    {
+      "id": "P-i128-expand-overflow",
+      "op": "fixed_projection",
+      "input": { "mantissa": "170141183460469231731687303715884105727", "scale": 0 },
+      "p": 38,
+      "s": 18,
+      "expected": { "ok": false, "error": "PHYSICAL_RANGE" }
+    },
+    {
+      "id": "P-i128-min-expand-overflow",
+      "op": "fixed_projection",
+      "input": { "mantissa": "-170141183460469231731687303715884105728", "scale": 0 },
+      "p": 38,
+      "s": 18,
+      "expected": { "ok": false, "error": "PHYSICAL_RANGE" }
+    },
+    {
+      "id": "P-profile-p39",
+      "op": "fixed_projection",
+      "input": { "mantissa": "1", "scale": 0 },
+      "p": 39,
+      "s": 0,
+      "expected": { "ok": false, "error": "PROFILE_RANGE" }
+    },
+    {
+      "id": "T-zero",
+      "op": "unix_ns",
+      "input": "0",
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "T-negative",
+      "op": "unix_ns",
+      "input": "-1",
+      "expected": { "ok": true, "value": "-1" }
+    },
+    {
+      "id": "T-min",
+      "op": "unix_ns",
+      "input": "-9223372036854775808",
+      "expected": { "ok": true, "value": "-9223372036854775808" }
+    },
+    {
+      "id": "T-max",
+      "op": "unix_ns",
+      "input": "9223372036854775807",
+      "expected": { "ok": true, "value": "9223372036854775807" }
+    },
+    {
+      "id": "T-above",
+      "op": "unix_ns",
+      "input": "9223372036854775808",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "T-below",
+      "op": "unix_ns",
+      "input": "-9223372036854775809",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "T-unsafe-json-number",
+      "op": "unix_ns",
+      "input": 9007199254740991,
+      "note": "JSON number rejected as INTEGER_SHAPE; raw unsafe 9007199254740993 covered by JSW-unsafe-int",
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "T-negative-zero",
+      "op": "unix_ns",
+      "input": "-0",
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "T-41-digits",
+      "op": "unix_ns",
+      "input": "10000000000000000000000000000000000000000",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "T-plus-sign",
+      "op": "unix_ns",
+      "input": "+1",
+      "expected": { "ok": false, "error": "INTEGER_SHAPE" }
+    },
+    {
+      "id": "M-positive",
+      "op": "millis_to_ns",
+      "input": "1",
+      "expected": { "ok": true, "value": "1000000" }
+    },
+    {
+      "id": "M-negative",
+      "op": "millis_to_ns",
+      "input": "-1",
+      "expected": { "ok": true, "value": "-1000000" }
+    },
+    {
+      "id": "M-max-safe",
+      "op": "millis_to_ns",
+      "input": "9223372036854",
+      "expected": { "ok": true, "value": "9223372036854000000" }
+    },
+    {
+      "id": "M-overflow",
+      "op": "millis_to_ns",
+      "input": "9223372036855",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "M-negative-overflow",
+      "op": "millis_to_ns",
+      "input": "-9223372036855",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "M-zero",
+      "op": "millis_to_ns",
+      "input": "0",
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "M-min-safe",
+      "op": "millis_to_ns",
+      "input": "-9223372036854",
+      "expected": { "ok": true, "value": "-9223372036854000000" }
+    },
+    {
+      "id": "S-zero",
+      "op": "time_state",
+      "input": { "state": "known", "unix_ns": "0" },
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "S-unknown",
+      "op": "time_state",
+      "input": { "state": "unknown" },
+      "expected": { "ok": true, "value": "unknown" }
+    },
+    {
+      "id": "S-na",
+      "op": "time_state",
+      "input": { "state": "not_applicable" },
+      "expected": { "ok": true, "value": "not_applicable" }
+    },
+    {
+      "id": "S-missing",
+      "op": "time_state",
+      "input": { "state": "known" },
+      "expected": { "ok": false, "error": "TIME_STATE" }
+    },
+    {
+      "id": "S-ambiguous",
+      "op": "time_state",
+      "input": { "state": "unknown", "unix_ns": "0" },
+      "expected": { "ok": false, "error": "TIME_STATE" }
+    },
+    {
+      "id": "S-invalid",
+      "op": "time_state",
+      "input": { "state": "missing" },
+      "expected": { "ok": false, "error": "TIME_STATE" }
+    },
+    {
+      "id": "U-max",
+      "op": "uint64",
+      "input": "18446744073709551615",
+      "expected": { "ok": true, "value": "18446744073709551615" }
+    },
+    {
+      "id": "U-overflow",
+      "op": "uint64",
+      "input": "18446744073709551616",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "U-negative",
+      "op": "uint64",
+      "input": "-1",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "U-zero",
+      "op": "uint64",
+      "input": "0",
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "U-i64-max-plus-1",
+      "op": "uint64",
+      "input": "9223372036854775808",
+      "expected": { "ok": true, "value": "9223372036854775808" }
+    },
+    {
+      "id": "U-41-digits",
+      "op": "uint64",
+      "input": "10000000000000000000000000000000000000000",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "UC-pct-to-ratio",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "5", "scale": 0 }, "from_unit": "percent", "to_unit": "ratio" },
+      "expected": { "ok": true, "value": "0.05" }
+    },
+    {
+      "id": "UC-bp-to-ratio",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "50", "scale": 0 }, "from_unit": "bp", "to_unit": "ratio" },
+      "expected": { "ok": true, "value": "0.005" }
+    },
+    {
+      "id": "UC-neg-bp-to-ratio",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "-25", "scale": 0 }, "from_unit": "bp", "to_unit": "ratio" },
+      "expected": { "ok": true, "value": "-0.0025" }
+    },
+    {
+      "id": "UC-ratio-to-pct",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "5", "scale": 2 }, "from_unit": "ratio", "to_unit": "percent" },
+      "expected": { "ok": true, "value": "5" }
+    },
+    {
+      "id": "UC-ratio-to-bp",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "5", "scale": 3 }, "from_unit": "ratio", "to_unit": "bp" },
+      "expected": { "ok": true, "value": "50" }
+    },
+    {
+      "id": "UC-pct-to-bp",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "125", "scale": 2 }, "from_unit": "percent", "to_unit": "bp" },
+      "expected": { "ok": true, "value": "125" }
+    },
+    {
+      "id": "UC-unknown-unit",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "5", "scale": 0 }, "from_unit": "unknown", "to_unit": "ratio" },
+      "expected": { "ok": false, "error": "UNKNOWN_UNIT" }
+    },
+    {
+      "id": "UC-scale-overflow",
+      "op": "unit_convert",
+      "input": { "value": { "mantissa": "1", "scale": 17 }, "from_unit": "percent", "to_unit": "ratio" },
+      "expected": { "ok": false, "error": "SCALE_RANGE" }
+    },
+    {
+      "id": "CD-1776",
+      "op": "civil_date",
+      "input": { "date": "1776-07-04" },
+      "expected": { "ok": true, "value": "1776-07-04" }
+    },
+    {
+      "id": "CD-leap-2024",
+      "op": "civil_date",
+      "input": { "date": "2024-02-29" },
+      "expected": { "ok": true, "value": "2024-02-29" }
+    },
+    {
+      "id": "CD-nonleap-2026",
+      "op": "civil_date",
+      "input": { "date": "2026-02-29" },
+      "expected": { "ok": false, "error": "INVALID_DATE" }
+    },
+    {
+      "id": "CD-century-nonleap-1900",
+      "op": "civil_date",
+      "input": { "date": "1900-02-29" },
+      "expected": { "ok": false, "error": "INVALID_DATE" }
+    },
+    {
+      "id": "CD-century-leap-2000",
+      "op": "civil_date",
+      "input": { "date": "2000-02-29" },
+      "expected": { "ok": true, "value": "2000-02-29" }
+    },
+    {
+      "id": "CD-date32-min",
+      "op": "civil_date",
+      "input": { "date": "1900-01-01", "target_engine": "clickhouse_date32" },
+      "expected": { "ok": true, "value": "1900-01-01" }
+    },
+    {
+      "id": "CD-date32-below",
+      "op": "civil_date",
+      "input": { "date": "1899-12-31", "target_engine": "clickhouse_date32" },
+      "expected": { "ok": false, "error": "DATE_RANGE" }
+    },
+    {
+      "id": "CD-date32-max",
+      "op": "civil_date",
+      "input": { "date": "2299-12-31", "target_engine": "clickhouse_date32" },
+      "expected": { "ok": true, "value": "2299-12-31" }
+    },
+    {
+      "id": "CD-date32-above",
+      "op": "civil_date",
+      "input": { "date": "2300-01-01", "target_engine": "clickhouse_date32" },
+      "expected": { "ok": false, "error": "DATE_RANGE" }
+    },
+    {
+      "id": "SEC-zero",
+      "op": "seconds_to_ns",
+      "input": "0",
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "SEC-pos",
+      "op": "seconds_to_ns",
+      "input": "1700000000",
+      "expected": { "ok": true, "value": "1700000000000000000" }
+    },
+    {
+      "id": "SEC-neg",
+      "op": "seconds_to_ns",
+      "input": "-1",
+      "expected": { "ok": true, "value": "-1000000000" }
+    },
+    {
+      "id": "SEC-max-safe",
+      "op": "seconds_to_ns",
+      "input": "9223372036",
+      "expected": { "ok": true, "value": "9223372036000000000" }
+    },
+    {
+      "id": "SEC-overflow",
+      "op": "seconds_to_ns",
+      "input": "9223372037",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "SEC-neg-overflow",
+      "op": "seconds_to_ns",
+      "input": "-9223372037",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "US-zero",
+      "op": "micros_to_ns",
+      "input": "0",
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "US-pos",
+      "op": "micros_to_ns",
+      "input": "1",
+      "expected": { "ok": true, "value": "1000" }
+    },
+    {
+      "id": "US-neg",
+      "op": "micros_to_ns",
+      "input": "-1",
+      "expected": { "ok": true, "value": "-1000" }
+    },
+    {
+      "id": "US-max-safe",
+      "op": "micros_to_ns",
+      "input": "9223372036854775",
+      "expected": { "ok": true, "value": "9223372036854775000" }
+    },
+    {
+      "id": "US-overflow",
+      "op": "micros_to_ns",
+      "input": "9223372036854776",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "US-neg-overflow",
+      "op": "micros_to_ns",
+      "input": "-9223372036854776",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "PGTS-zero",
+      "op": "pg_timestamp_lossless",
+      "input": "0",
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "PGTS-exact-us",
+      "op": "pg_timestamp_lossless",
+      "input": "1700000000123456000",
+      "expected": { "ok": true, "value": "1700000000123456" }
+    },
+    {
+      "id": "PGTS-neg-exact-us",
+      "op": "pg_timestamp_lossless",
+      "input": "-1000",
+      "expected": { "ok": true, "value": "-1" }
+    },
+    {
+      "id": "PGTS-ns-trunc-1",
+      "op": "pg_timestamp_lossless",
+      "input": "1",
+      "expected": { "ok": false, "error": "PRECISION_LOSS" }
+    },
+    {
+      "id": "PGTS-ns-trunc-999",
+      "op": "pg_timestamp_lossless",
+      "input": "1700000000123456789",
+      "expected": { "ok": false, "error": "PRECISION_LOSS" }
+    },
+    {
+      "id": "PGTS-neg-ns-trunc",
+      "op": "pg_timestamp_lossless",
+      "input": "-1",
+      "expected": { "ok": false, "error": "PRECISION_LOSS" }
+    },
+    {
+      "id": "PP-missing",
+      "op": "proto_presence",
+      "input": { "present": false },
+      "expected": { "ok": true, "value": "missing" }
+    },
+    {
+      "id": "PP-explicit-zero",
+      "op": "proto_presence",
+      "input": { "present": true, "value": "0" },
+      "expected": { "ok": true, "value": "present:0" }
+    },
+    {
+      "id": "PP-nonzero",
+      "op": "proto_presence",
+      "input": { "present": true, "value": "1700000000000000000" },
+      "expected": { "ok": true, "value": "present:1700000000000000000" }
+    },
+    {
+      "id": "PP-neg",
+      "op": "proto_presence",
+      "input": { "present": true, "value": "-1" },
+      "expected": { "ok": true, "value": "present:-1" }
+    },
+    {
+      "id": "PP-present-without-value",
+      "op": "proto_presence",
+      "input": { "present": true },
+      "expected": { "ok": false, "error": "PRESENCE_CONFLICT" }
+    },
+    {
+      "id": "PP-absent-with-value",
+      "op": "proto_presence",
+      "input": { "present": false, "value": "0" },
+      "expected": { "ok": false, "error": "PRESENCE_CONFLICT" }
+    },
+    {
+      "id": "PIT5-known",
+      "op": "pit_state_5",
+      "input": { "state": "known", "unix_ns": "1700000000000000000" },
+      "expected": { "ok": true, "value": "known:1700000000000000000" }
+    },
+    {
+      "id": "PIT5-unknown",
+      "op": "pit_state_5",
+      "input": { "state": "unknown" },
+      "expected": { "ok": true, "value": "unknown" }
+    },
+    {
+      "id": "PIT5-fred-dot",
+      "op": "pit_state_5",
+      "input": { "state": "unknown", "raw_value": "." },
+      "expected": { "ok": true, "value": "unknown:raw=." }
+    },
+    {
+      "id": "PIT5-na",
+      "op": "pit_state_5",
+      "input": { "state": "not_applicable" },
+      "expected": { "ok": true, "value": "not_applicable" }
+    },
+    {
+      "id": "PIT5-retracted",
+      "op": "pit_state_5",
+      "input": { "state": "retracted", "reason": "official_revision_removed" },
+      "expected": { "ok": true, "value": "retracted" }
+    },
+    {
+      "id": "PIT5-invalid",
+      "op": "pit_state_5",
+      "input": { "state": "invalid", "raw_value": "CORRUPT_SOURCE" },
+      "expected": { "ok": true, "value": "invalid" }
+    },
+    {
+      "id": "PIT5-fred-dot-as-known",
+      "op": "pit_state_5",
+      "input": { "state": "known", "unix_ns": "0", "raw_value": "." },
+      "expected": { "ok": false, "error": "PIT_STATE" }
+    },
+    {
+      "id": "PIT5-unknown-with-ns",
+      "op": "pit_state_5",
+      "input": { "state": "unknown", "unix_ns": "0" },
+      "expected": { "ok": false, "error": "PIT_STATE" }
+    },
+    {
+      "id": "PIT5-bad-state",
+      "op": "pit_state_5",
+      "input": { "state": "fallback_created_at" },
+      "expected": { "ok": false, "error": "PIT_STATE" }
+    },
+    {
+      "id": "AF-zero",
+      "op": "approx_finite",
+      "input": 0,
+      "expected": { "ok": true, "value": "0" }
+    },
+    {
+      "id": "AF-normal",
+      "op": "approx_finite",
+      "input": 3.14159,
+      "expected": { "ok": true, "value": "3.14159" }
+    },
+    {
+      "id": "AF-neg",
+      "op": "approx_finite",
+      "input": -42.5,
+      "expected": { "ok": true, "value": "-42.5" }
+    },
+    {
+      "id": "AF-nan",
+      "op": "approx_finite",
+      "input": "NaN",
+      "expected": { "ok": false, "error": "NON_FINITE" }
+    },
+    {
+      "id": "AF-pos-inf",
+      "op": "approx_finite",
+      "input": "Infinity",
+      "expected": { "ok": false, "error": "NON_FINITE" }
+    },
+    {
+      "id": "AF-neg-inf",
+      "op": "approx_finite",
+      "input": "-Infinity",
+      "expected": { "ok": false, "error": "NON_FINITE" }
+    },
+    {
+      "id": "CA-usd",
+      "op": "currency_asset",
+      "input": { "kind": "currency", "code": "USD" },
+      "expected": { "ok": true, "value": "currency:USD" }
+    },
+    {
+      "id": "CA-cny",
+      "op": "currency_asset",
+      "input": { "kind": "currency", "code": "CNY" },
+      "expected": { "ok": true, "value": "currency:CNY" }
+    },
+    {
+      "id": "CA-usdt-as-currency-reject",
+      "op": "currency_asset",
+      "input": { "kind": "currency", "code": "USDT" },
+      "expected": { "ok": false, "error": "CURRENCY_SHAPE" }
+    },
+    {
+      "id": "CA-usdt-as-asset",
+      "op": "currency_asset",
+      "input": { "kind": "asset", "code": "USDT" },
+      "expected": { "ok": true, "value": "asset:USDT" }
+    },
+    {
+      "id": "CA-btc-perp-asset",
+      "op": "currency_asset",
+      "input": { "kind": "asset", "code": "BTC-USDT-PERP" },
+      "expected": { "ok": true, "value": "asset:BTC-USDT-PERP" }
+    },
+    {
+      "id": "CA-lowercase-reject",
+      "op": "currency_asset",
+      "input": { "kind": "currency", "code": "usd" },
+      "expected": { "ok": false, "error": "CURRENCY_SHAPE" }
+    },
+    {
+      "id": "RL-min",
+      "op": "redis_lex_i64",
+      "input": "-9223372036854775808",
+      "expected": { "ok": true, "value": "0000000000000000" }
+    },
+    {
+      "id": "RL-neg-one",
+      "op": "redis_lex_i64",
+      "input": "-1",
+      "expected": { "ok": true, "value": "7fffffffffffffff" }
+    },
+    {
+      "id": "RL-zero",
+      "op": "redis_lex_i64",
+      "input": "0",
+      "expected": { "ok": true, "value": "8000000000000000" }
+    },
+    {
+      "id": "RL-pos-one",
+      "op": "redis_lex_i64",
+      "input": "1",
+      "expected": { "ok": true, "value": "8000000000000001" }
+    },
+    {
+      "id": "RL-max",
+      "op": "redis_lex_i64",
+      "input": "9223372036854775807",
+      "expected": { "ok": true, "value": "ffffffffffffffff" }
+    },
+    {
+      "id": "RL-overflow",
+      "op": "redis_lex_i64",
+      "input": "9223372036854775808",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "RL-underflow",
+      "op": "redis_lex_i64",
+      "input": "-9223372036854775809",
+      "expected": { "ok": false, "error": "INTEGER_RANGE" }
+    },
+    {
+      "id": "JSW-dup-key",
+      "op": "json_strict_wire",
+      "input": { "wire_op": "decimal_wire", "raw_json": "{\"mantissa\":\"1\",\"mantissa\":\"2\",\"scale\":0}" },
+      "expected": { "ok": false, "error": "DUPLICATE_KEY" }
+    },
+    {
+      "id": "JSW-neg-zero-scale",
+      "op": "json_strict_wire",
+      "input": { "wire_op": "decimal_wire", "raw_json": "{\"mantissa\":\"1\",\"scale\":-0}" },
+      "expected": { "ok": false, "error": "INVALID_NUMBER" }
+    },
+    {
+      "id": "JSW-unsafe-int",
+      "op": "json_strict_wire",
+      "input": { "wire_op": "unix_ns", "raw_json": "9007199254740993" },
+      "expected": { "ok": false, "error": "INVALID_NUMBER" }
+    },
+    {
+      "id": "JSW-valid-decimal",
+      "op": "json_strict_wire",
+      "input": { "wire_op": "decimal_wire", "raw_json": "{\"mantissa\":\"12345\",\"scale\":2}" },
+      "expected": { "ok": true, "value": "12345:2" }
+    }
+  ]
+}

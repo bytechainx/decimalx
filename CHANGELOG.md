@@ -2,6 +2,10 @@
 
 本仓库从独立 Git 源码版本 `0.1.8` 开始维护，不发布到 crates.io。
 
+## [Unreleased]
+
+- 新增 Feature 040 SHA-256 绑定跨语言黄金向量回归测试（`tests/fixtures/type-vectors.json` 与 `tests/golden_type_vectors.rs`），验证全部 71 组 `decimalx` 适用向量。
+
 ## [0.2.0] - 2026-11-17
 
 ### 移除
