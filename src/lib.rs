@@ -32,24 +32,28 @@
 #![deny(missing_docs)]
 #![deny(unreachable_pub)]
 
-use ::serde::de::{self, Deserializer};
-use ::serde::{Deserialize, Serialize, Serializer};
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
 mod error;
+mod ops;
+mod rounding;
 /// 将 [`Decimal`] 序列化/反序列化为规范化十进制字符串（不改变默认 `WIRE_SCHEMA_VERSION = 1`）。
 ///
 /// - 序列化：输出规范化去尾零十进制字符串（经 [`std::fmt::Display`]，如 `"5950.1"`、`"0"`）；
 ///   如需保留当前 `scale` 尾随零，请使用 [`serde_str_fixed`]。
 /// - 反序列化：仅接受字符串（显式拒绝 JSON 浮点数与整数），走 [`std::str::FromStr`] 校验路径。
 pub mod serde_str;
+mod serde_wire;
 mod text;
 mod types;
 pub mod wire;
 
 pub use error::{DecimalError, DecimalErrorKind};
+pub use rounding::RoundingStrategy;
 pub use types::{Currency, Money, Price, Qty, Ratio};
+
+use rounding::apply_rounding;
 
 /// `Option<Decimal>` 对应的十进制字符串 `serde` 适配模块（`None` 映射为 JSON `null`）。
 pub mod serde_str_option {
@@ -496,325 +500,6 @@ impl Hash for Decimal {
         let (m, s) = self.canonical();
         m.hash(state);
         s.hash(state);
-    }
-}
-
-/// 有符号整数 → `Decimal`（`scale = 0`）。`iN` 均落在 `i128` 内，恒成功。
-macro_rules! impl_from_signed {
-    ($($t:ty),+ $(,)?) => {$(
-        impl From<$t> for Decimal {
-            #[inline]
-            fn from(value: $t) -> Self {
-                Self { mantissa: i128::from(value), scale: 0 }
-            }
-        }
-    )+};
-}
-
-/// 无符号整数 → `Decimal`（`scale = 0`）。`uN`（`N≤64`）均落在 `i128` 内，恒成功。
-macro_rules! impl_from_unsigned {
-    ($($t:ty),+ $(,)?) => {$(
-        impl From<$t> for Decimal {
-            #[inline]
-            fn from(value: $t) -> Self {
-                Self { mantissa: i128::from(value), scale: 0 }
-            }
-        }
-    )+};
-}
-
-impl_from_signed!(i8, i16, i32, i64);
-impl_from_unsigned!(u8, u16, u32, u64);
-
-impl From<i128> for Decimal {
-    /// 整数转十进制（`scale = 0`）；`i128` 即 mantissa 表示范围，恒成功。
-    #[inline]
-    fn from(value: i128) -> Self {
-        Self { mantissa: value, scale: 0 }
-    }
-}
-
-impl From<isize> for Decimal {
-    /// 整数转十进制（`scale = 0`）。本仓库目标平台 `isize` 宽度 ≤ 64，恒可装入 `i128`。
-    #[inline]
-    #[expect(clippy::expect_used, reason = "目标平台 isize 宽度不超过 64 位，向 i128 转换恒成立")]
-    fn from(value: isize) -> Self {
-        // PANIC: 当前 Rust 目标平台的 isize 不宽于 i128；若目标 ABI 改变须重新验证。
-        Self { mantissa: i128::try_from(value).expect("isize 超出 i128 表示范围"), scale: 0 }
-    }
-}
-
-impl From<usize> for Decimal {
-    /// 整数转十进制（`scale = 0`）。本仓库目标平台 `usize` 宽度 ≤ 64，恒可装入 `i128`。
-    ///
-    /// 消费侧常见：`Decimal::from(slice.len())`。
-    #[inline]
-    #[expect(clippy::expect_used, reason = "目标平台 usize 宽度不超过 64 位，向 i128 转换恒成立")]
-    fn from(value: usize) -> Self {
-        // PANIC: 当前 Rust 目标平台的 usize 不宽于 i128；若目标 ABI 改变须重新验证。
-        Self { mantissa: i128::try_from(value).expect("usize 超出 i128 表示范围"), scale: 0 }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Sum（迭代求和；溢出 panic —— 对齐 panicking-ops 语义，非资金 checked 路径）
-// ---------------------------------------------------------------------------
-
-/// 迭代求和：内部走 [`Decimal::checked_add`]。
-///
-/// **溢出时 panic**（与 feature `panicking-ops` 的 `+` 一致）。
-/// 生产资金路径请用 `fold` + [`Decimal::checked_add`] 显式处理错误。
-///
-/// 供分析域 / 测试侧 `iter.sum::<Decimal>()` 机械迁移。
-impl std::iter::Sum for Decimal {
-    #[expect(
-        clippy::expect_used,
-        reason = "对齐 panicking-ops 语义的求和 trait，溢出 fail-fast；生产资金路径应改用 checked_add"
-    )]
-    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
-        // PANIC: 该标准 trait 保持显式 fail-fast 求和语义；资金路径应使用 checked_add。
-        iter.fold(Self::ZERO, |acc, x| acc.checked_add(x).expect("十进制求和溢出"))
-    }
-}
-
-/// 引用迭代求和（`iter.copied().sum()` / `iter.sum()` on `&Decimal`）。
-impl<'a> std::iter::Sum<&'a Decimal> for Decimal {
-    #[expect(
-        clippy::expect_used,
-        reason = "对齐 panicking-ops 语义的求和 trait，溢出 fail-fast；生产资金路径应改用 checked_add"
-    )]
-    fn sum<I: Iterator<Item = &'a Decimal>>(iter: I) -> Self {
-        // PANIC: 该标准 trait 保持显式 fail-fast 求和语义；资金路径应使用 checked_add。
-        iter.fold(Self::ZERO, |acc, x| acc.checked_add(*x).expect("十进制求和溢出"))
-    }
-}
-
-// ---------------------------------------------------------------------------
-// panicking 运算符（feature = "panicking-ops"；默认关闭）
-// ---------------------------------------------------------------------------
-
-/// 加法运算符：内部走 [`Decimal::checked_add`]。
-///
-/// **仅在 feature `panicking-ops` 下可用。生产资金路径必须用 [`Decimal::checked_add`]。**
-///
-/// # Panics
-///
-/// scale 对齐或 mantissa 加法溢出时 panic（含 `MAX_SCALE` 越界）。
-#[cfg(feature = "panicking-ops")]
-impl std::ops::Add for Decimal {
-    type Output = Decimal;
-    #[expect(
-        clippy::expect_used,
-        reason = "panicking-ops 特性下显式采用溢出 fail-fast 语义；生产资金路径应改用 checked_add"
-    )]
-    fn add(self, other: Decimal) -> Decimal {
-        // PANIC: 此 feature 运算符明确采用溢出即失败语义；资金路径应使用 checked_add。
-        self.checked_add(other).expect("十进制加法溢出")
-    }
-}
-
-/// 减法运算符：内部走 [`Decimal::checked_sub`]。
-///
-/// **仅在 feature `panicking-ops` 下可用。生产资金路径必须用 [`Decimal::checked_sub`]。**
-///
-/// # Panics
-///
-/// scale 对齐或 mantissa 减法溢出时 panic（含 `MAX_SCALE` 越界）。
-#[cfg(feature = "panicking-ops")]
-impl std::ops::Sub for Decimal {
-    type Output = Decimal;
-    #[expect(
-        clippy::expect_used,
-        reason = "panicking-ops 特性下显式采用溢出 fail-fast 语义；生产资金路径应改用 checked_sub"
-    )]
-    fn sub(self, other: Decimal) -> Decimal {
-        // PANIC: 此 feature 运算符明确采用溢出即失败语义；资金路径应使用 checked_sub。
-        self.checked_sub(other).expect("十进制减法溢出")
-    }
-}
-
-/// 乘法运算符：内部走 [`Decimal::checked_mul`]。
-///
-/// **仅在 feature `panicking-ops` 下可用。生产资金路径必须用 [`Decimal::checked_mul`]。**
-///
-/// # Panics
-///
-/// mantissa 相乘、scale 相加溢出或结果 `scale > MAX_SCALE` 时 panic。
-#[cfg(feature = "panicking-ops")]
-impl std::ops::Mul for Decimal {
-    type Output = Decimal;
-    #[expect(
-        clippy::expect_used,
-        reason = "panicking-ops 特性下显式采用溢出 fail-fast 语义；生产资金路径应改用 checked_mul"
-    )]
-    fn mul(self, other: Decimal) -> Decimal {
-        // PANIC: 此 feature 运算符明确采用溢出即失败语义；资金路径应使用 checked_mul。
-        self.checked_mul(other).expect("十进制乘法溢出")
-    }
-}
-
-/// 舍入策略（ADR-006）。
-#[expect(clippy::exhaustive_enums, reason = "五种标准舍入策略的封闭枚举，调用方需穷尽匹配")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RoundingStrategy {
-    /// 向 −∞ 取整
-    Floor,
-    /// 向 +∞ 取整
-    Ceiling,
-    /// 四舍五入（恰好一半时远离零）
-    HalfUp,
-    /// 五舍六入（恰好一半时趋向零）
-    HalfDown,
-    /// 银行家舍入（恰好一半时趋向偶数）
-    HalfEven,
-}
-
-/// 对向零截断的 `(q, r)` 按策略舍入；`r` 为余数（与 Rust `%` 同号于被除数）。
-///
-/// 中点判定用 `2·|r| ? |d|`，避免 `abs_d/2` 在奇数分母上把非中点当成中点。
-fn apply_rounding(q: i128, r: i128, d: i128, strategy: RoundingStrategy) -> DecimalResult<i128> {
-    if r == 0 {
-        return Ok(q);
-    }
-    // 真值符号为负 ⟺ 被除数与除数异号。Rust 中 r 与被除数同号。
-    let neg = (r < 0) ^ (d < 0);
-
-    let abs_r = r.unsigned_abs();
-    let abs_d = d.unsigned_abs();
-    // 比较 2·|r| 与 |d|；防止 u128 乘法溢出（|r| > u128::MAX/2）
-    let cmp_half = match abs_r.checked_mul(2) {
-        Some(two_r) => two_r.cmp(&abs_d),
-        None => Ordering::Greater,
-    };
-
-    let round_away = match strategy {
-        RoundingStrategy::Floor => neg,
-        RoundingStrategy::Ceiling => !neg,
-        RoundingStrategy::HalfUp => matches!(cmp_half, Ordering::Greater | Ordering::Equal),
-        RoundingStrategy::HalfDown => matches!(cmp_half, Ordering::Greater),
-        RoundingStrategy::HalfEven => match cmp_half {
-            Ordering::Greater => true,
-            Ordering::Equal => q % 2 != 0,
-            Ordering::Less => false,
-        },
-    };
-
-    if !round_away {
-        return Ok(q);
-    }
-    if neg {
-        q.checked_sub(1).ok_or(DecimalError::RoundingOverflow)
-    } else {
-        q.checked_add(1).ok_or(DecimalError::RoundingOverflow)
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Decimal serde（校验型 · 跨语言 JSON 交换剖面）
-// ---------------------------------------------------------------------------
-
-mod decimal_serde_wire {
-    use ::serde::de::{self, IgnoredAny, MapAccess, Unexpected, Visitor};
-    use ::serde::{Deserializer, Serializer};
-    use std::fmt;
-
-    /// JSON 交换写入：`mantissa` 十进制整数字符串（RFC cross-language wire v1）。
-    pub(crate) fn serialize_mantissa<S: Serializer>(
-        mantissa: &i128,
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&mantissa.to_string())
-    }
-
-    /// 读取：接受 string 或历史 JSON integer（只读兼容）。
-    pub(crate) fn deserialize_mantissa<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<i128, D::Error> {
-        struct MantissaVisitor;
-        impl<'de> Visitor<'de> for MantissaVisitor {
-            type Value = i128;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("decimal mantissa as decimal integer string or JSON integer")
-            }
-
-            fn visit_str<E: de::Error>(self, v: &str) -> Result<i128, E> {
-                if v.is_empty() {
-                    return Err(de::Error::invalid_value(Unexpected::Str(v), &self));
-                }
-                v.parse::<i128>().map_err(de::Error::custom)
-            }
-
-            fn visit_i64<E: de::Error>(self, v: i64) -> Result<i128, E> {
-                Ok(i128::from(v))
-            }
-
-            fn visit_u64<E: de::Error>(self, v: u64) -> Result<i128, E> {
-                Ok(i128::from(v))
-            }
-
-            fn visit_i128<E: de::Error>(self, v: i128) -> Result<i128, E> {
-                Ok(v)
-            }
-
-            fn visit_u128<E: de::Error>(self, v: u128) -> Result<i128, E> {
-                i128::try_from(v).map_err(|_| de::Error::custom("mantissa 超出 i128 范围"))
-            }
-
-            fn visit_f64<E: de::Error>(self, _v: f64) -> Result<i128, E> {
-                Err(de::Error::custom(
-                    "mantissa 需要精确的整数；请使用十进制整数字符串（或启用 serde_json/arbitrary_precision）",
-                ))
-            }
-
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<i128, A::Error> {
-                // serde_json 启用 arbitrary_precision 后，以单项 map 传递数字原文。
-                const NUMBER_KEY: &str = "$serde_json::private::Number";
-                match map.next_key::<String>()? {
-                    Some(key) if key == NUMBER_KEY => {}
-                    Some(key) => return Err(de::Error::unknown_field(&key, &[NUMBER_KEY])),
-                    None => return Err(de::Error::missing_field(NUMBER_KEY)),
-                }
-                let raw: String = map.next_value()?;
-                if map.next_key::<IgnoredAny>()?.is_some() {
-                    return Err(de::Error::custom("mantissa 数字映射只允许一个字段"));
-                }
-                self.visit_str(&raw)
-            }
-        }
-        deserializer.deserialize_any(MantissaVisitor)
-    }
-}
-
-struct MantissaStr(i128);
-
-impl Serialize for MantissaStr {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        decimal_serde_wire::serialize_mantissa(&self.0, serializer)
-    }
-}
-
-impl Serialize for Decimal {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use ::serde::ser::SerializeStruct;
-        let mut st = serializer.serialize_struct("Decimal", 2)?;
-        st.serialize_field("mantissa", &MantissaStr(self.mantissa))?;
-        st.serialize_field("scale", &self.scale)?;
-        st.end()
-    }
-}
-
-impl<'de> Deserialize<'de> for Decimal {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct DecimalWire {
-            #[serde(deserialize_with = "decimal_serde_wire::deserialize_mantissa")]
-            mantissa: i128,
-            scale: u8,
-        }
-        let w = DecimalWire::deserialize(deserializer)?;
-        Decimal::try_new(w.mantissa, w.scale).map_err(de::Error::custom)
     }
 }
 
