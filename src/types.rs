@@ -1,6 +1,6 @@
 //! `Decimal` 周边的价格、数量、比率、币种与金额值对象。
 
-use super::*;
+use super::{Decimal, DecimalError, DecimalResult};
 use ::serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 /// 价格（newtype，spec §4.2）。内部值私有，仅能包裹已校验 [`Decimal`]。
@@ -96,8 +96,11 @@ pub struct Currency([u8; 3]);
 
 impl Currency {
     /// 将内部 3 字节解释为 UTF-8（构造不变量保证合法大写 ASCII）。
-    // 不变量：Currency 字段私有，仅 try_new / Deserialize 校验大写 ASCII 后构造，恒为合法 UTF-8
-    #[allow(clippy::expect_used)]
+    ///
+    /// # Panics
+    ///
+    /// 私有字段仅能经大写 ASCII 校验构造，运行时不会触发 panic；若类型不变量被破坏则 panic。
+    #[expect(clippy::expect_used, reason = "私有字段仅经大写 ASCII 校验构造，UTF-8 转换恒成立")]
     pub fn as_str(&self) -> &str {
         // PANIC: 私有字段只允许通过大写 ASCII 校验构造，故 UTF-8 转换恒成功。
         std::str::from_utf8(&self.0).expect("币种字段不变量：内容必须为大写 ASCII")
@@ -109,8 +112,12 @@ impl Currency {
     }
 
     /// 生产构造：三字节均须为大写 ASCII 字母。
+    ///
+    /// # Errors
+    ///
+    /// 当任意字节不是大写 ASCII 字母时返回 [`DecimalError::InvalidCurrency`]。
     pub fn try_new(bytes: [u8; 3]) -> DecimalResult<Self> {
-        if !bytes.iter().all(|c| c.is_ascii_uppercase()) {
+        if !bytes.iter().all(u8::is_ascii_uppercase) {
             return Err(DecimalError::InvalidCurrency);
         }
         Ok(Self(bytes))

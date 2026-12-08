@@ -1,9 +1,15 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! `decimalx` 标准章节对应的可执行规格检查。
-//!
-//! // SPEC-MAP: D-1 | 职责 | assert_duties
-//! // SPEC-MAP: D-2 | 范围 | assert_scope
-//! // SPEC-MAP: D-3 | 约束 | assert_constraints
+
+// SPEC-MAP: D-1 | 职责 | assert_duties
+// SPEC-MAP: D-2 | 范围 | assert_scope
+// SPEC-MAP: D-3 | 约束 | assert_constraints
 
 const STANDARD: &str = include_str!("../docs/标准.md");
 

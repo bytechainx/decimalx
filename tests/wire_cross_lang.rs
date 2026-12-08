@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! 跨语言 wire RFC v1 · C1/C2 样例回放（string mantissa）。
 
 use std::fs;
@@ -79,8 +85,7 @@ fn cross_lang_legacy_integer_mantissa_still_reads() {
     assert_eq!(serde_json::to_string(&d).unwrap(), r#"{"mantissa":"100","scale":2}"#);
 }
 
-const WIDE_MANTISSAS: [i128; 4] =
-    [u64::MAX as i128 + 1, i64::MIN as i128 - 1, i128::MIN, i128::MAX];
+const WIDE_MANTISSAS: [i128; 4] = [1_i128 << 64, -(1_i128 << 63) - 1, i128::MIN, i128::MAX];
 const I128_OVERFLOW: &str = "170141183460469231731687303715884105728";
 const JSON_NUMBER_KEY: &str = "$serde_json::private::Number";
 
@@ -170,7 +175,7 @@ fn cross_lang_integer_visitors_preserve_i128_boundaries() {
 
 #[test]
 fn cross_lang_integer_visitors_reject_overflow_and_invalid_number_maps() {
-    for mantissa in [i128::MAX as u128 + 1, u128::MAX] {
+    for mantissa in [i128::MAX.unsigned_abs() + 1, u128::MAX] {
         let error = decode_with_mantissa(WireValue::Unsigned(mantissa)).unwrap_err();
         assert!(error.to_string().contains("超出 i128 范围"), "{error}");
     }

@@ -1,6 +1,8 @@
 //! `Decimal` 的字符串解析与规范化展示实现。
 
-use super::*;
+use super::{
+    Decimal, DecimalError, DecimalResult, MAX_PARSE_INPUT_BYTES, MAX_SCALE, RoundingStrategy,
+};
 use std::cmp::Ordering;
 use std::fmt;
 use std::str::FromStr;
@@ -66,6 +68,10 @@ impl Decimal {
     /// - 展开十进制指数后，先移除无意义尾随小数零再校验 `scale <= MAX_SCALE`；零值不受指数溢出影响。
     /// - 有效小数位超过 [`MAX_SCALE`] 返回 [`DecimalError::ScaleOutOfRange`]（超过 `u8::MAX` 时返回 [`DecimalError::Parse`]）。
     /// - 整数或尾数超出 `i128` 范围返回 [`DecimalError::MantissaOverflow`]。
+    ///
+    /// # Errors
+    ///
+    /// 当输入超长、语法非法、小数位越界或尾数溢出时返回对应的 [`DecimalError`]。
     pub fn from_scientific_str(s: &str) -> DecimalResult<Self> {
         match parse_scientific_components(s)? {
             ParsedScientific::Zero => Ok(Self::ZERO),
@@ -83,6 +89,10 @@ impl Decimal {
     /// - 若展开去尾零后有效小数位 `<= target_max_scale`，等价于无损解析（不强行补零也不丢精度）。
     /// - 若展开后有效小数位 `> target_max_scale`，直接基于原始 ASCII 数字串切分保留位与舍弃位，
     ///   按 `strategy` 精确判定进位（支持任意长尾随非零位检测）。
+    ///
+    /// # Errors
+    ///
+    /// 当 `target_max_scale > MAX_SCALE`、输入超长或非法、或尾数/舍入溢出时返回对应的 [`DecimalError`]。
     pub fn from_str_rounded(
         s: &str,
         target_max_scale: u8,
@@ -449,7 +459,10 @@ impl fmt::Display for Decimal {
     /// 规范化展示：去掉无意义尾随小数零；纯整数不带小数点。
     ///
     /// 例：`100.0` → `"100"`，`10.50` → `"10.5"`，`0.00` → `"0"`。
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "n.scale <= MAX_SCALE 保证 10 的幂可由 u128 表示，不变量成立不会触发 panic"
+    )]
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let n = self.normalize();
         if n.scale == 0 {
@@ -465,10 +478,11 @@ impl fmt::Display for Decimal {
             .expect("scale <= MAX_SCALE 保证 10 的幂可由 u128 表示");
         let int_part = abs / divisor;
         let frac_part = abs % divisor;
+        let width = usize::from(n.scale);
         if neg {
-            write!(f, "-{int_part}.{:0width$}", frac_part, width = n.scale as usize)
+            write!(f, "-{int_part}.{frac_part:0width$}")
         } else {
-            write!(f, "{int_part}.{:0width$}", frac_part, width = n.scale as usize)
+            write!(f, "{int_part}.{frac_part:0width$}")
         }
     }
 }

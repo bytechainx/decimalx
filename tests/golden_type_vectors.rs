@@ -1,4 +1,12 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::missing_assert_message,
+    clippy::panic_in_result_fn,
+    reason = "黄金向量集成测试助手允许直接断言与解包"
+)]
 //! Feature 040 SHA-256 绑定跨语言黄金向量测试（`decimalx` 适用全集）。
 //!
 //! 零新增 Cargo 依赖：内嵌纯 `std` SHA-256 校验 `tests/fixtures/type-vectors.json`
@@ -53,9 +61,10 @@ const SHA256_H0: [u32; 8] = [
     0x510e_527f, 0x9b05_688c, 0x1f83_d9ab, 0x5be0_cd19,
 ];
 
+#[expect(clippy::many_single_char_names, reason = "FIPS 180-4 SHA-256 规范状态寄存器命名 a..h")]
 fn sha256_hex(data: &[u8]) -> String {
     let mut h = SHA256_H0;
-    let bit_len = (data.len() as u64).wrapping_mul(8);
+    let bit_len = u64::try_from(data.len()).unwrap().wrapping_mul(8);
     let mut msg = Vec::with_capacity(data.len() + 72);
     msg.extend_from_slice(data);
     msg.push(0x80);
@@ -206,12 +215,14 @@ fn eval_fixed_projection(case: &VectorCase) -> Result<String, &'static str> {
     if p == 0 || p > u64::from(TECH_MAX_POW10_EXP) || s > p.min(u64::from(MAX_SCALE)) {
         return Err("PROFILE_RANGE");
     }
+    let scale_u8 = u8::try_from(s).map_err(|_| "PROFILE_RANGE")?;
+    let prec_u32 = u32::try_from(p).map_err(|_| "PROFILE_RANGE")?;
     let rescaled =
-        d.checked_rescale(s as u8, RoundingStrategy::Floor).map_err(|_| "PHYSICAL_RANGE")?;
-    if (s as u8) < d.scale() && rescaled != d {
+        d.checked_rescale(scale_u8, RoundingStrategy::Floor).map_err(|_| "PHYSICAL_RANGE")?;
+    if scale_u8 < d.scale() && rescaled != d {
         return Err("PRECISION_LOSS");
     }
-    if rescaled.mantissa().unsigned_abs() >= 10u128.pow(p as u32) {
+    if rescaled.mantissa().unsigned_abs() >= 10u128.pow(prec_u32) {
         return Err("PHYSICAL_RANGE");
     }
     Ok(rescaled.mantissa().to_string())
@@ -231,7 +242,7 @@ fn eval_unit_convert(case: &VectorCase) -> Result<String, &'static str> {
         .map_err(|e| classify_decimal_wire_err(val, &e))?;
     let new_scale = i32::from(d.scale()) - shift;
     let converted = if new_scale < 0 {
-        let factor = 10i128.checked_pow((-new_scale) as u32).ok_or("INTEGER_RANGE")?;
+        let factor = 10i128.checked_pow((-new_scale).cast_unsigned()).ok_or("INTEGER_RANGE")?;
         Decimal::new(d.mantissa(), 0)
             .checked_mul(Decimal::new(factor, 0))
             .map_err(|_| "INTEGER_RANGE")?

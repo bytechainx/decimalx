@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! decimalx 属性测试（proptest）—— 交换/结合/单位元与 checked 无 panic。
 //!
 //! 不宣称全 i128 状态空间覆盖（见 residual T-DEF-003）。
@@ -8,7 +14,7 @@ use proptest::prelude::*;
 
 /// 生成合理范围的 Decimal（mantissa i64 范围, scale u8 ≤ 18）。
 fn arb_decimal() -> impl Strategy<Value = Decimal> {
-    (any::<i64>(), 0u8..=18).prop_map(|(m, s)| Decimal::new(m as i128, s))
+    (any::<i64>(), 0u8..=18).prop_map(|(m, s)| Decimal::new(i128::from(m), s))
 }
 
 proptest! {
@@ -27,11 +33,9 @@ proptest! {
     fn add_associative(a in arb_decimal(), b in arb_decimal(), c in arb_decimal()) {
         let left = a.checked_add(b).and_then(|ab| ab.checked_add(c));
         let right = b.checked_add(c).and_then(|bc| a.checked_add(bc));
-        match (left, right) {
-            (Ok(l), Ok(r)) => prop_assert!(l.eq_value(r)),
-            (Err(_), Err(_)) => {}
-            // 一侧溢出一侧成功在边界上可能出现（不同对齐路径），不强制对称
-            _ => {}
+        // 两侧溢出或仅一侧溢出在边界上可能出现（不同对齐路径），不强制对称
+        if let (Ok(l), Ok(r)) = (left, right) {
+            prop_assert!(l.eq_value(r));
         }
     }
 

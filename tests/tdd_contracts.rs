@@ -1,13 +1,19 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! `decimalx` 的公开行为入口探针。
-//!
-//! // TDD-PROBE: Decimal::try_new | 变异：允许 scale 超过 MAX_SCALE | 红=decimal_constructor_checks_scale | 绿=decimal_constructor_checks_scale
-//! // TDD-PROBE: Decimal::checked_add | 变异：忽略 scale 对齐 | 红=checked_add_aligns_scales | 绿=checked_add_aligns_scales
-//! // TDD-PROBE: Decimal::checked_div | 变异：除数为零时返回零 | 红=checked_div_rejects_zero | 绿=checked_div_rejects_zero
-//! // TDD-PROBE: Decimal::rescale | 变异：调整 scale 时忽略舍入策略 | 红=rescale_uses_explicit_strategy | 绿=rescale_uses_explicit_strategy
-//! // TDD-PROBE: DecimalError::kind | 变异：除零错误映射为 parse | 红=error_kind_is_stable | 绿=error_kind_is_stable
-//! // TDD-PROBE: Currency::try_new | 变异：接受小写字节 | 红=currency_requires_uppercase_ascii | 绿=currency_requires_uppercase_ascii
-//! // TDD-PROBE: Money::new | 变异：构造时将 amount 固定为 Decimal::ZERO | 红=money_checks_currency | 绿=money_checks_currency
+
+// TDD-PROBE: Decimal::try_new | 变异：允许 scale 超过 MAX_SCALE | 红=decimal_constructor_checks_scale | 绿=decimal_constructor_checks_scale
+// TDD-PROBE: Decimal::checked_add | 变异：忽略 scale 对齐 | 红=checked_add_aligns_scales | 绿=checked_add_aligns_scales
+// TDD-PROBE: Decimal::checked_div | 变异：除数为零时返回零 | 红=checked_div_rejects_zero | 绿=checked_div_rejects_zero
+// TDD-PROBE: Decimal::rescale | 变异：调整 scale 时忽略舍入策略 | 红=rescale_uses_explicit_strategy | 绿=rescale_uses_explicit_strategy
+// TDD-PROBE: DecimalError::kind | 变异：除零错误映射为 parse | 红=error_kind_is_stable | 绿=error_kind_is_stable
+// TDD-PROBE: Currency::try_new | 变异：接受小写字节 | 红=currency_requires_uppercase_ascii | 绿=currency_requires_uppercase_ascii
+// TDD-PROBE: Money::new | 变异：构造时将 amount 固定为 Decimal::ZERO | 红=money_checks_currency | 绿=money_checks_currency
 
 use decimalx::{
     Currency, Decimal, DecimalError, DecimalErrorKind, MAX_SCALE, Money, RoundingStrategy,

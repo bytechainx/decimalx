@@ -15,7 +15,10 @@ pub const WIRE_SCHEMA_VERSION_V2: u32 = 2;
 
 /// 严格 v1 `Decimal` wire 校验、JSON 解析与格式化入口。
 pub mod strict {
-    use super::*;
+    use super::{
+        Decimal, DecimalError, DecimalResult, Deserialize, Deserializer, JsonCursor, MAX_SCALE,
+        MapAccess, Serialize, StrictString, Visitor, de, fmt, validate_canonical_int_syntax,
+    };
 
     /// 严格 v1 `Decimal` wire 结构体（`mantissa` 仅接受规范十进制整数字符串）。
     #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -34,6 +37,10 @@ pub mod strict {
         }
 
         /// 校验并还原为 [`Decimal`]。
+        ///
+        /// # Errors
+        ///
+        /// 当 `mantissa` 不是规范整数字符串或 `scale > MAX_SCALE` 时返回对应的 [`DecimalError`]。
         pub fn to_decimal(&self) -> DecimalResult<Decimal> {
             let mantissa = validate_canonical_i128_str(&self.mantissa)?;
             Decimal::try_new(mantissa, self.scale)
@@ -69,12 +76,20 @@ pub mod strict {
     /// - 前导零（`"01"`、`"00"`、`"-01"`）、`"-0"`、前导 `"+"`（`"+1"`）；
     /// - 小数点、科学计数法（`"1e3"`）或任何非 ASCII 数字字符；
     /// - 超出 `i128` 表示范围的整数（返回 [`DecimalError::MantissaOverflow`]）。
+    ///
+    /// # Errors
+    ///
+    /// 当输入不满足规范十进制整数语法或超出 `i128` 范围时返回对应的 [`DecimalError`]。
     pub fn validate_canonical_i128_str(s: &str) -> DecimalResult<i128> {
         validate_canonical_int_syntax(s)?;
         s.parse::<i128>().map_err(|_| DecimalError::MantissaOverflow)
     }
 
     /// 校验规范十进制 `i64` 整数字符串（与 [`validate_canonical_i128_str`] 遵循同一语法规范）。
+    ///
+    /// # Errors
+    ///
+    /// 当输入不满足规范十进制整数语法或超出 `i64` 范围时返回对应的 [`DecimalError`]。
     pub fn validate_canonical_i64_str(s: &str) -> DecimalResult<i64> {
         validate_canonical_int_syntax(s)?;
         s.parse::<i64>().map_err(|_| DecimalError::MantissaOverflow)
@@ -86,6 +101,10 @@ pub mod strict {
     /// - `mantissa` 必须为 JSON 字符串，且满足 [`validate_canonical_i128_str`]；
     /// - `scale` 必须为规范非负 JSON 整数，且满足 `<= MAX_SCALE`；
     /// - 拒绝任意未知字段、重复字段、缺失字段、尾随逗号或非 JSON 对象输入。
+    ///
+    /// # Errors
+    ///
+    /// 当输入违反严格 JSON 对象语法、字段缺失/重复/未知或数值校验失败时返回对应的 [`DecimalError`]。
     pub fn parse_strict_decimal_json(raw: &str) -> DecimalResult<Decimal> {
         let mut parser = JsonCursor::new(raw);
         parser.skip_ws();
@@ -243,6 +262,10 @@ impl MoneyWireV2 {
     }
 
     /// 校验并还原为领域 [`Money`]。
+    ///
+    /// # Errors
+    ///
+    /// 当 `amount` 或 `currency` 校验失败时返回对应的 [`DecimalError`]。
     pub fn to_money(&self) -> DecimalResult<Money> {
         let amount = self.amount.to_decimal()?;
         let currency = Currency::from_str(&self.currency)?;
@@ -338,6 +361,10 @@ pub struct TickWireV2 {
 
 impl TickWireV2 {
     /// 构造已校验的 v2 行情快照 wire 结构体。
+    ///
+    /// # Errors
+    ///
+    /// 当 `symbol` 为空或包含空白字符时返回 [`DecimalError::Parse`]。
     pub fn try_new(
         symbol: impl Into<String>,
         bid: Decimal,
@@ -355,6 +382,10 @@ impl TickWireV2 {
     }
 
     /// 校验全部字段（`symbol` 非空、`bid`/`ask` 严格合法、`ts` 为规范 `i64` 字符串）。
+    ///
+    /// # Errors
+    ///
+    /// 当任意字段不满足 v2 严格约束时返回对应的 [`DecimalError`]。
     pub fn validate(&self) -> DecimalResult<()> {
         validate_tick_symbol(&self.symbol)?;
         let _ = self.bid.to_decimal()?;
@@ -364,16 +395,28 @@ impl TickWireV2 {
     }
 
     /// 解析并返回买一价 [`Decimal`]。
+    ///
+    /// # Errors
+    ///
+    /// 当 `bid` 校验失败时返回对应的 [`DecimalError`]。
     pub fn bid_decimal(&self) -> DecimalResult<Decimal> {
         self.bid.to_decimal()
     }
 
     /// 解析并返回卖一价 [`Decimal`]。
+    ///
+    /// # Errors
+    ///
+    /// 当 `ask` 校验失败时返回对应的 [`DecimalError`]。
     pub fn ask_decimal(&self) -> DecimalResult<Decimal> {
         self.ask.to_decimal()
     }
 
     /// 解析并返回规范 `i64` 时间戳。
+    ///
+    /// # Errors
+    ///
+    /// 当 `ts` 不是规范 `i64` 字符串时返回对应的 [`DecimalError`]。
     pub fn ts_i64(&self) -> DecimalResult<i64> {
         strict::validate_canonical_i64_str(&self.ts)
     }
@@ -510,7 +553,7 @@ fn validate_canonical_int_syntax(s: &str) -> DecimalResult<()> {
         return Err(DecimalError::Parse(format!("非法规范整数字符串: {s:?}")));
     };
 
-    if !(b'1'..=b'9').contains(&first) || !tail.iter().all(|b| b.is_ascii_digit()) {
+    if !(b'1'..=b'9').contains(&first) || !tail.iter().all(u8::is_ascii_digit) {
         return Err(DecimalError::Parse(format!(
             "非规范十进制整数字符串（禁止前导零/-0/+号/空白/科学计数法）: {s:?}"
         )));

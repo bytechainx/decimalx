@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! 对抗性 / 模糊输入反序列化（W1 fuzz 轻量入口）。
 //!
 //! 完整 `cargo fuzz` 可后续加；本文件用 proptest 覆盖任意 JSON 片段与字节噪声，
@@ -27,8 +33,6 @@ proptest! {
     #[test]
     fn serde_from_random_json(s in "\\PC{0,64}") {
         let _ = serde_json::from_str::<Decimal>(&s);
-        let wrapped = s.to_string();
-        let _ = serde_json::from_str::<Decimal>(&wrapped);
     }
 
     #[test]

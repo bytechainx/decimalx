@@ -10,11 +10,19 @@ use std::fmt;
 use std::str::FromStr;
 
 /// 序列化为规范化去尾零十进制字符串（经 [`std::fmt::Display`]）。
+///
+/// # Errors
+///
+/// 当底层 `serializer` 返回序列化错误时透传该错误。
 pub fn serialize<S: Serializer>(value: &Decimal, serializer: S) -> Result<S::Ok, S::Error> {
     serializer.serialize_str(&value.to_string())
 }
 
 /// 从十进制字符串反序列化（仅接受字符串，显式拒绝 JSON 数字，经 [`Decimal::from_str`] 校验）。
+///
+/// # Errors
+///
+/// 当输入不是合法十进制字符串或底层 `deserializer` 失败时返回反序列化错误。
 pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Decimal, D::Error> {
     struct DecimalStrVisitor;
 
@@ -35,6 +43,7 @@ pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Decimal
 }
 
 /// `Option<Decimal>` 序列化：`Some(d)` 输出规范化十进制字符串，`None` 输出 `null`。
+#[expect(clippy::ref_option, reason = "serde(with) 适配签名固定要求传入 &Option<Decimal>")]
 pub(crate) fn serialize_option<S: Serializer>(
     value: &Option<Decimal>,
     serializer: S,

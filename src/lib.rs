@@ -20,7 +20,13 @@
 
 #![cfg_attr(
     test,
-    allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)
+    allow(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        reason = "单元测试允许断言失败与 panic 路径验证"
+    )
 )]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -51,6 +57,10 @@ pub mod serde_str_option {
     use ::serde::{Deserializer, Serializer};
 
     /// `Some(d)` 序列化为规范化十进制字符串，`None` 序列化为 `null`。
+    ///
+    /// # Errors
+    ///
+    /// 当底层 `serializer` 返回序列化错误时透传该错误。
     pub fn serialize<S: Serializer>(
         value: &Option<Decimal>,
         serializer: S,
@@ -59,6 +69,10 @@ pub mod serde_str_option {
     }
 
     /// `null` 反序列化为 `None`，字符串经 [`std::str::FromStr`] 校验后返回 `Some(d)`。
+    ///
+    /// # Errors
+    ///
+    /// 当输入不是合法十进制字符串或 `null`，或底层 `deserializer` 失败时返回反序列化错误。
     pub fn deserialize<'de, D: Deserializer<'de>>(
         deserializer: D,
     ) -> Result<Option<Decimal>, D::Error> {
@@ -72,11 +86,19 @@ pub mod serde_str_fixed {
     use ::serde::{Deserializer, Serializer};
 
     /// 按当前 `scale` 序列化为保留尾随小数零的十进制字符串（[`Decimal::to_fixed_string`]）。
+    ///
+    /// # Errors
+    ///
+    /// 当底层 `serializer` 返回序列化错误时透传该错误。
     pub fn serialize<S: Serializer>(value: &Decimal, serializer: S) -> Result<S::Ok, S::Error> {
         crate::serde_str::serialize_fixed(value, serializer)
     }
 
     /// 从十进制字符串反序列化（仅接受字符串，经 [`std::str::FromStr`] 校验）。
+    ///
+    /// # Errors
+    ///
+    /// 当输入不是合法十进制字符串或底层 `deserializer` 失败时返回反序列化错误。
     pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Decimal, D::Error> {
         crate::serde_str::deserialize_fixed(deserializer)
     }
@@ -97,7 +119,7 @@ pub type DecimalResult<T> = Result<T, DecimalError>;
 /// 生产 fallible API 强制的最大 scale（常见 NUMERIC(38,18) / 交易所精度）。
 pub const MAX_SCALE: u8 = 18;
 
-/// 纯文本科学计数法与舍入解析入口允许的最大输入字节数（防超长文本 DoS）。
+/// 纯文本科学计数法与舍入解析入口允许的最大输入字节数（防超长文本 `DoS`）。
 pub const MAX_PARSE_INPUT_BYTES: usize = 1024;
 
 /// i128 可表示的最大 `10^exp` 指数。
@@ -145,6 +167,10 @@ impl Decimal {
     }
 
     /// 生产推荐构造：拒绝 `scale > MAX_SCALE`。
+    ///
+    /// # Errors
+    ///
+    /// 当 `scale > MAX_SCALE` 时返回 [`DecimalError::ScaleOutOfRange`]。
     pub fn try_new(mantissa: i128, scale: u8) -> DecimalResult<Self> {
         if scale > MAX_SCALE {
             return Err(DecimalError::ScaleOutOfRange { scale, max: MAX_SCALE });
@@ -203,11 +229,13 @@ impl Decimal {
     /// Fallible：`i128::MIN` 的绝对值（2^127）无法用 `i128` 表示，
     /// 此时返回 [`DecimalError::RepresentationOverflow`]（旧实现 `self.mantissa.abs()`
     /// 在 debug 构建下对 `i128::MIN` panic，属未定义行为；release 构建下静默回绕）。
+    ///
+    /// # Errors
+    ///
+    /// 当 `self.mantissa == i128::MIN` 导致绝对值无法用 `i128` 表示时返回 [`DecimalError::RepresentationOverflow`]。
     pub fn abs(self) -> DecimalResult<Self> {
-        if self.mantissa == i128::MIN {
-            return Err(DecimalError::RepresentationOverflow);
-        }
-        Ok(Self { mantissa: self.mantissa.unsigned_abs() as i128, scale: self.scale })
+        let mantissa = self.mantissa.checked_abs().ok_or(DecimalError::RepresentationOverflow)?;
+        Ok(Self { mantissa, scale: self.scale })
     }
 
     /// 运算结果检查：若 scale 越界，先 `normalize` 去掉尾随零再判定（保留可精确表示的乘积）。
@@ -228,7 +256,6 @@ impl Decimal {
     }
 
     /// 对齐到 `target` scale（`target >= self.scale` 时乘以 10 的幂）；禁止静默回绕。
-    #[allow(clippy::expect_used)]
     fn try_align_scale(self, target: u8) -> DecimalResult<Decimal> {
         if target > MAX_SCALE {
             return Err(DecimalError::ScaleOutOfRange { scale: target, max: MAX_SCALE });
@@ -237,9 +264,7 @@ impl Decimal {
             return Ok(self);
         }
         let diff = u32::from(target - self.scale);
-        // 不变量：target ≤ MAX_SCALE 且 self.scale ≥ 0 ⇒ diff ≤ MAX_SCALE，pow10 必落入 i128
-        // PANIC: 上述范围约束保证该幂次可表示；约束变化时应改为传播错误。
-        let factor = Self::pow10(diff).expect("diff <= MAX_SCALE 保证 10 的幂可由 i128 表示");
+        let factor = Self::pow10(diff).ok_or(DecimalError::RepresentationOverflow)?;
         let mantissa =
             self.mantissa.checked_mul(factor).ok_or(DecimalError::RepresentationOverflow)?;
         Ok(Decimal { mantissa, scale: target })
@@ -287,6 +312,10 @@ impl Decimal {
     }
 
     /// 加减法：scale 对齐到较大值；溢出返回 `Err`（ADR-006 `checked_add`）。
+    ///
+    /// # Errors
+    ///
+    /// 当 scale 对齐或 mantissa 相加超出 `i128` 表示范围时返回 [`DecimalError`]。
     pub fn checked_add(self, rhs: Decimal) -> DecimalResult<Decimal> {
         let scale = self.scale.max(rhs.scale);
         let a = self.try_align_scale(scale)?;
@@ -297,6 +326,10 @@ impl Decimal {
     }
 
     /// 减法：scale 对齐到较大值；溢出返回 `Err`（ADR-006 `checked_sub`）。
+    ///
+    /// # Errors
+    ///
+    /// 当 scale 对齐或 mantissa 相减超出 `i128` 表示范围时返回 [`DecimalError`]。
     pub fn checked_sub(self, rhs: Decimal) -> DecimalResult<Decimal> {
         let scale = self.scale.max(rhs.scale);
         let a = self.try_align_scale(scale)?;
@@ -307,6 +340,10 @@ impl Decimal {
     }
 
     /// 乘法：mantissa 相乘、scale 相加；溢出返回 `Err`。
+    ///
+    /// # Errors
+    ///
+    /// 当 mantissa 乘法溢出或规范化后的结果 scale 超出 [`MAX_SCALE`] 时返回 [`DecimalError`]。
     pub fn checked_mul(self, rhs: Decimal) -> DecimalResult<Decimal> {
         let mantissa =
             self.mantissa.checked_mul(rhs.mantissa).ok_or(DecimalError::MantissaOverflow)?;
@@ -324,6 +361,10 @@ impl Decimal {
     }
 
     /// 求余：scale 对齐到较大值后做截断求余（余数与被除数同号）；除零或溢出返回 `Err`。
+    ///
+    /// # Errors
+    ///
+    /// 当除数为零或对齐/求余发生溢出时返回对应的 [`DecimalError`]。
     pub fn checked_rem(self, rhs: Self) -> DecimalResult<Self> {
         if rhs.mantissa == 0 {
             return Err(DecimalError::DivisionByZero);
@@ -336,6 +377,10 @@ impl Decimal {
     }
 
     /// 受检迭代求和：依次调用 [`Self::checked_add`]，空迭代器返回 [`Self::ZERO`]，任一步溢出返回 `Err`。
+    ///
+    /// # Errors
+    ///
+    /// 当累加过程任一步发生溢出时返回 [`DecimalError::MantissaOverflow`]。
     pub fn checked_sum<I: IntoIterator<Item = Self>>(iter: I) -> DecimalResult<Self> {
         let mut acc = Self::ZERO;
         for item in iter {
@@ -348,7 +393,10 @@ impl Decimal {
     ///
     /// 结果 scale = `max(self.scale, other.scale)`。
     /// 数值：`round(m1 * 10^(s_r - s1 + s2) / m2)`，等价于对齐双方后再按目标 scale 定点除。
-    #[allow(clippy::expect_used)]
+    ///
+    /// # Errors
+    ///
+    /// 当除数为零、中间值或舍入溢出时返回 [`DecimalError`]。
     pub fn checked_div(self, other: Decimal, strategy: RoundingStrategy) -> DecimalResult<Decimal> {
         if other.mantissa == 0 {
             return Err(DecimalError::DivisionByZero);
@@ -357,15 +405,11 @@ impl Decimal {
         let target_scale = self.scale.max(other.scale);
         // exp = (target_scale - self.scale) + other.scale ≥ 0
         let exp = u32::from(target_scale - self.scale) + u32::from(other.scale);
-        // 不变量：exp ≤ 2*MAX_SCALE，pow10 必落入 i128
-        // PANIC: scale 上限保证该幂次可表示；调整上限时须复核。
-        let factor = Self::pow10(exp).expect("exp <= 2*MAX_SCALE 保证 10 的幂可由 i128 表示");
+        let factor = Self::pow10(exp).ok_or(DecimalError::RepresentationOverflow)?;
         let numerator = self.mantissa.checked_mul(factor).ok_or(DecimalError::MantissaOverflow)?;
         let denominator = other.mantissa;
-        // 不变量：i128::MIN / -1 会溢出，故 div 成功（q 为 Some）则 rem 必成功
         let q = numerator.checked_div(denominator).ok_or(DecimalError::MantissaOverflow)?;
-        // PANIC: 成功除法已排除 i128::MIN / -1，余数运算不会再溢出。
-        let r = numerator.checked_rem(denominator).expect("除法成功时余数运算也应成功");
+        let r = numerator.checked_rem(denominator).ok_or(DecimalError::MantissaOverflow)?;
         let rounded = apply_rounding(q, r, denominator, strategy)?;
         Decimal { mantissa: rounded, scale: target_scale }.finish()
     }
@@ -377,15 +421,21 @@ impl Decimal {
     /// # Panics
     ///
     /// 当 scale 对齐或舍入导致溢出时 panic（内部 `expect`）。禁止用本方法掩盖溢出。
-    // 不变量：本方法为显式 panic 便捷封装，溢出即 fail-fast；已提供 checked_rescale 作为非 panic 替代
-    #[allow(clippy::expect_used)]
+    #[must_use]
+    #[expect(
+        clippy::expect_used,
+        reason = "显式 panic 便捷封装，溢出 fail-fast；生产路径应改用 checked_rescale"
+    )]
     pub fn rescale(self, target_scale: u8, strategy: RoundingStrategy) -> Decimal {
         // PANIC: 此便捷 API 将 checked_rescale 的错误映射为 panic；调用方可改用 checked_rescale。
         self.checked_rescale(target_scale, strategy).expect("十进制缩放溢出")
     }
 
     /// 显式缩位/扩位；溢出/非法返回 `Err`。
-    #[allow(clippy::expect_used)]
+    ///
+    /// # Errors
+    ///
+    /// 当 `target_scale > MAX_SCALE`、扩位对齐溢出或缩位舍入溢出时返回 [`DecimalError`]。
     pub fn checked_rescale(
         self,
         target_scale: u8,
@@ -401,9 +451,7 @@ impl Decimal {
             return self.try_align_scale(target_scale);
         }
         let diff = u32::from(self.scale - target_scale);
-        // 不变量：self.scale ≤ MAX_SCALE 且 target_scale ≥ 0 ⇒ diff ≤ MAX_SCALE，pow10 必落入 i128
-        // PANIC: 合法 scale 差值保证该幂次可表示；调整上限时须复核。
-        let factor = Self::pow10(diff).expect("diff <= MAX_SCALE 保证 10 的幂可由 i128 表示");
+        let factor = Self::pow10(diff).ok_or(DecimalError::RepresentationOverflow)?;
         let q = self.mantissa.checked_div(factor).ok_or(DecimalError::MantissaOverflow)?;
         let r = self.mantissa.checked_rem(factor).ok_or(DecimalError::MantissaOverflow)?;
         let rounded = apply_rounding(q, r, factor, strategy)?;
@@ -411,6 +459,7 @@ impl Decimal {
     }
 
     /// 去掉尾随小数零，使 scale 最小且值不变。
+    #[must_use]
     pub fn normalize(self) -> Decimal {
         let mut mantissa = self.mantissa;
         let mut scale = self.scale;
@@ -488,8 +537,7 @@ impl From<i128> for Decimal {
 impl From<isize> for Decimal {
     /// 整数转十进制（`scale = 0`）。本仓库目标平台 `isize` 宽度 ≤ 64，恒可装入 `i128`。
     #[inline]
-    // 不变量：目标平台 isize 宽度 ≤ 64，恒落入 i128 表示范围
-    #[allow(clippy::expect_used)]
+    #[expect(clippy::expect_used, reason = "目标平台 isize 宽度不超过 64 位，向 i128 转换恒成立")]
     fn from(value: isize) -> Self {
         // PANIC: 当前 Rust 目标平台的 isize 不宽于 i128；若目标 ABI 改变须重新验证。
         Self { mantissa: i128::try_from(value).expect("isize 超出 i128 表示范围"), scale: 0 }
@@ -501,8 +549,7 @@ impl From<usize> for Decimal {
     ///
     /// 消费侧常见：`Decimal::from(slice.len())`。
     #[inline]
-    // 不变量：目标平台 usize 宽度 ≤ 64，恒落入 i128 表示范围
-    #[allow(clippy::expect_used)]
+    #[expect(clippy::expect_used, reason = "目标平台 usize 宽度不超过 64 位，向 i128 转换恒成立")]
     fn from(value: usize) -> Self {
         // PANIC: 当前 Rust 目标平台的 usize 不宽于 i128；若目标 ABI 改变须重新验证。
         Self { mantissa: i128::try_from(value).expect("usize 超出 i128 表示范围"), scale: 0 }
@@ -520,8 +567,10 @@ impl From<usize> for Decimal {
 ///
 /// 供分析域 / 测试侧 `iter.sum::<Decimal>()` 机械迁移。
 impl std::iter::Sum for Decimal {
-    // 不变量：本 impl 显式对齐 panicking-ops 语义（溢出 fail-fast）；非资金路径，已提供 fold + checked_add 替代
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "对齐 panicking-ops 语义的求和 trait，溢出 fail-fast；生产资金路径应改用 checked_add"
+    )]
     fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
         // PANIC: 该标准 trait 保持显式 fail-fast 求和语义；资金路径应使用 checked_add。
         iter.fold(Self::ZERO, |acc, x| acc.checked_add(x).expect("十进制求和溢出"))
@@ -530,8 +579,10 @@ impl std::iter::Sum for Decimal {
 
 /// 引用迭代求和（`iter.copied().sum()` / `iter.sum()` on `&Decimal`）。
 impl<'a> std::iter::Sum<&'a Decimal> for Decimal {
-    // 不变量：同 `Sum`，显式对齐 panicking-ops 语义（溢出 fail-fast）
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "对齐 panicking-ops 语义的求和 trait，溢出 fail-fast；生产资金路径应改用 checked_add"
+    )]
     fn sum<I: Iterator<Item = &'a Decimal>>(iter: I) -> Self {
         // PANIC: 该标准 trait 保持显式 fail-fast 求和语义；资金路径应使用 checked_add。
         iter.fold(Self::ZERO, |acc, x| acc.checked_add(*x).expect("十进制求和溢出"))
@@ -552,8 +603,10 @@ impl<'a> std::iter::Sum<&'a Decimal> for Decimal {
 #[cfg(feature = "panicking-ops")]
 impl std::ops::Add for Decimal {
     type Output = Decimal;
-    // 不变量：本 impl 仅在 panicking-ops feature 下编译（默认关闭），显式溢出 fail-fast；生产须用 checked_add
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "panicking-ops 特性下显式采用溢出 fail-fast 语义；生产资金路径应改用 checked_add"
+    )]
     fn add(self, other: Decimal) -> Decimal {
         // PANIC: 此 feature 运算符明确采用溢出即失败语义；资金路径应使用 checked_add。
         self.checked_add(other).expect("十进制加法溢出")
@@ -570,8 +623,10 @@ impl std::ops::Add for Decimal {
 #[cfg(feature = "panicking-ops")]
 impl std::ops::Sub for Decimal {
     type Output = Decimal;
-    // 不变量：仅 panicking-ops feature 下编译，显式溢出 fail-fast；生产须用 checked_sub
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "panicking-ops 特性下显式采用溢出 fail-fast 语义；生产资金路径应改用 checked_sub"
+    )]
     fn sub(self, other: Decimal) -> Decimal {
         // PANIC: 此 feature 运算符明确采用溢出即失败语义；资金路径应使用 checked_sub。
         self.checked_sub(other).expect("十进制减法溢出")
@@ -588,8 +643,10 @@ impl std::ops::Sub for Decimal {
 #[cfg(feature = "panicking-ops")]
 impl std::ops::Mul for Decimal {
     type Output = Decimal;
-    // 不变量：仅 panicking-ops feature 下编译，显式溢出 fail-fast；生产须用 checked_mul
-    #[allow(clippy::expect_used)]
+    #[expect(
+        clippy::expect_used,
+        reason = "panicking-ops 特性下显式采用溢出 fail-fast 语义；生产资金路径应改用 checked_mul"
+    )]
     fn mul(self, other: Decimal) -> Decimal {
         // PANIC: 此 feature 运算符明确采用溢出即失败语义；资金路径应使用 checked_mul。
         self.checked_mul(other).expect("十进制乘法溢出")
@@ -597,6 +654,7 @@ impl std::ops::Mul for Decimal {
 }
 
 /// 舍入策略（ADR-006）。
+#[expect(clippy::exhaustive_enums, reason = "五种标准舍入策略的封闭枚举，调用方需穷尽匹配")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RoundingStrategy {
     /// 向 −∞ 取整
@@ -676,7 +734,7 @@ mod decimal_serde_wire {
         impl<'de> Visitor<'de> for MantissaVisitor {
             type Value = i128;
 
-            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
                 formatter.write_str("decimal mantissa as decimal integer string or JSON integer")
             }
 
@@ -840,7 +898,7 @@ mod tests {
 
     #[test]
     fn from_i64_roundtrip_through_display() {
-        for n in [-100i64, -1, 0, 1, 999999] {
+        for n in [-100i64, -1, 0, 1, 999_999] {
             assert_eq!(Decimal::from(n).to_string(), n.to_string());
         }
     }
@@ -1212,7 +1270,7 @@ mod tests {
         assert!(v.get("mantissa").is_some(), "wire v1 requires field mantissa");
         assert_eq!(v["mantissa"].as_str(), Some("-12345"));
         assert!(v.get("scale").is_some(), "wire v1 requires field scale");
-        assert_eq!(v.as_object().map(|o| o.len()), Some(2));
+        assert_eq!(v.as_object().map(serde_json::Map::len), Some(2));
     }
 
     #[test]
@@ -1234,7 +1292,7 @@ mod tests {
         let v: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert!(v.get("amount").is_some(), "wire v1 requires field amount");
         assert!(v.get("currency").is_some(), "wire v1 requires field currency");
-        assert_eq!(v.as_object().map(|o| o.len()), Some(2));
+        assert_eq!(v.as_object().map(serde_json::Map::len), Some(2));
     }
 
     #[test]
@@ -1466,9 +1524,9 @@ mod tests {
 
     #[test]
     fn from_str_rejects_scale_above_max() {
-        let s = format!("0.{}", "1".repeat((MAX_SCALE as usize) + 1));
+        let s = format!("0.{}", "1".repeat(usize::from(MAX_SCALE) + 1));
         assert!(s.parse::<Decimal>().is_err());
-        let s_ok = format!("0.{}", "1".repeat(MAX_SCALE as usize));
+        let s_ok = format!("0.{}", "1".repeat(usize::from(MAX_SCALE)));
         assert_eq!(s_ok.parse::<Decimal>().unwrap().scale(), MAX_SCALE);
     }
 
@@ -1623,9 +1681,9 @@ mod tests {
         ] {
             let _ = e.kind();
             let s = e.to_string();
-            assert!(!s.is_empty());
+            assert_ne!(s, "");
             let xe: XError = e.into();
-            assert!(!xe.context().is_empty());
+            assert_ne!(xe.context(), "");
         }
     }
 }

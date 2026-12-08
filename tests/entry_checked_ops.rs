@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! Crate-外消费者路径：通过 lib 入口加载已交付类型并断言 checked 运算返回值。
 //!
 //! 非 mock、非 re-implementation：直接调用 `decimalx` 导出 API。

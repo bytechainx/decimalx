@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! `DEC-GAP-1`（`to_fixed_string` + `serde_str` / `serde_str_option` / `serde_str_fixed`）与
 //! `DEC-GAP-2`（纯文本科学计数法 `from_scientific_str` 与显式舍入 `from_str_rounded`）验收测试矩阵。
 

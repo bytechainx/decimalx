@@ -1,7 +1,13 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! decimalx wire 黄金样本（tests/fixtures/wire/cases.v1.json）。
 //!
-//! 锁定 §13.2：`{mantissa, scale}`、MAX_SCALE、未知字段拒绝、Display 规范化。
+//! 锁定 §13.2：`{mantissa, scale}`、`MAX_SCALE`、未知字段拒绝、Display 规范化。
 
 use std::fs;
 use std::path::PathBuf;
@@ -54,14 +60,15 @@ impl<'de> Deserialize<'de> for WireFields {
         let mantissa = match obj.get("mantissa") {
             Some(Value::String(s)) => s.parse().map_err(serde::de::Error::custom)?,
             Some(Value::Number(n)) => {
-                n.as_i64().ok_or_else(|| serde::de::Error::custom("mantissa integer"))? as i128
+                i128::from(n.as_i64().ok_or_else(|| serde::de::Error::custom("mantissa integer"))?)
             }
             _ => return Err(serde::de::Error::custom("mantissa")),
         };
-        let scale = obj
+        let scale_u64 = obj
             .get("scale")
-            .and_then(|s| s.as_u64())
-            .ok_or_else(|| serde::de::Error::custom("scale"))? as u8;
+            .and_then(Value::as_u64)
+            .ok_or_else(|| serde::de::Error::custom("scale"))?;
+        let scale = u8::try_from(scale_u64).map_err(serde::de::Error::custom)?;
         Ok(Self { mantissa, scale })
     }
 }
@@ -175,7 +182,7 @@ fn run_case(case: &Case) {
 
 #[test]
 fn roundtrip_json_value_eq() {
-    let d = Decimal::try_new(6543210, 2).unwrap();
+    let d = Decimal::try_new(6_543_210, 2).unwrap();
     let json = serde_json::to_string(&d).unwrap();
     assert_eq!(json, r#"{"mantissa":"6543210","scale":2}"#);
     let back: Decimal = serde_json::from_str(&json).unwrap();

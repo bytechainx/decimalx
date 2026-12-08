@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! 独立高精度 oracle 差分（W1 / DEFER-4）。
 //!
 //! # Oracle 边界（正式合同）
@@ -6,7 +12,7 @@
 //! - **仅**在 `decimalx` 返回 `Ok` 时与 oracle 比数值；`Err` 表示本 crate
 //!   `i128` 中间值能力限制（见 crate rustdoc），oracle 可能仍可算——**不**视为 bug。
 //! - 除法：仅比对 `RoundingStrategy::Floor` 与向 −∞ 截断语义一致的样例子集；
-//!   HalfUp 等银行家舍入不在本文件与 BigDecimal 默认行为强制对齐。
+//!   `HalfUp` 等银行家舍入不在本文件与 `BigDecimal` 默认行为强制对齐。
 //! - 输入域：property 生成 `i64` mantissa + `0..=18` scale（与现有 proptest 一致）；
 //!   极值单测覆盖 `i128` 边界。
 
@@ -25,8 +31,8 @@ fn arb_decimal() -> impl Strategy<Value = Decimal> {
     (any::<i64>(), 0u8..=18).prop_map(|(m, s)| Decimal::new(i128::from(m), s))
 }
 
-/// 当两侧都成功时，数值应与 BigDecimal 一致（允许 scale 规范化差异）。
-fn assert_same_value(dx: Decimal, bd: BigDecimal, ctx: &str) {
+/// 当两侧都成功时，数值应与 `BigDecimal` 一致（允许 scale 规范化差异）。
+fn assert_same_value(dx: Decimal, bd: &BigDecimal, ctx: &str) {
     let left = to_big(dx).normalized();
     let right = bd.normalized();
     assert_eq!(left, right, "{ctx}: decimalx={dx} ({left}) oracle={right}");
@@ -37,7 +43,7 @@ proptest! {
     fn oracle_checked_add(a in arb_decimal(), b in arb_decimal()) {
         if let Ok(sum) = a.checked_add(b) {
             let expect = to_big(a) + to_big(b);
-            assert_same_value(sum, expect, "checked_add");
+            assert_same_value(sum, &expect, "checked_add");
         }
     }
 
@@ -45,7 +51,7 @@ proptest! {
     fn oracle_checked_sub(a in arb_decimal(), b in arb_decimal()) {
         if let Ok(diff) = a.checked_sub(b) {
             let expect = to_big(a) - to_big(b);
-            assert_same_value(diff, expect, "checked_sub");
+            assert_same_value(diff, &expect, "checked_sub");
         }
     }
 
@@ -53,7 +59,7 @@ proptest! {
     fn oracle_checked_mul(a in arb_decimal(), b in arb_decimal()) {
         if let Ok(prod) = a.checked_mul(b) {
             let expect = to_big(a) * to_big(b);
-            assert_same_value(prod, expect, "checked_mul");
+            assert_same_value(prod, &expect, "checked_mul");
         }
     }
 }
@@ -94,7 +100,7 @@ fn oracle_documents_intermediate_overflow_is_not_bug() {
     match a.checked_add(b) {
         Ok(v) => {
             let expect = to_big(a) + to_big(b);
-            assert_same_value(v, expect, "wide add ok path");
+            assert_same_value(v, &expect, "wide add ok path");
         }
         Err(e) => {
             assert!(

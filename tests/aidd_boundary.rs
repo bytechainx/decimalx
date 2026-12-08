@@ -1,11 +1,17 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! `decimalx` 的 AI 生成边界候选；逐条人工复核后保留。
-//!
-//! // AIDD: scale 超过公开上限 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，拒绝非法 scale | 结论=保留
-//! // AIDD: i128 最大值继续加一 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，溢出以 Err 表示 | 结论=保留
-//! // AIDD: 任意值除以零 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §范围，除零显式返回错误 | 结论=保留
-//! // AIDD: 币种含小写字母 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，币种为大写 ASCII | 结论=保留
-//! // AIDD: 货币金额加法溢出 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，checked 路径不得 panic | 结论=保留
+
+// AIDD: scale 超过公开上限 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，拒绝非法 scale | 结论=保留
+// AIDD: i128 最大值继续加一 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，溢出以 Err 表示 | 结论=保留
+// AIDD: 任意值除以零 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §范围，除零显式返回错误 | 结论=保留
+// AIDD: 币种含小写字母 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，币种为大写 ASCII | 结论=保留
+// AIDD: 货币金额加法溢出 | 来源=AI | 复核=ZoneCNH/2026-09-24 | 依据=标准.md §约束，checked 路径不得 panic | 结论=保留
 
 use decimalx::{Currency, Decimal, DecimalError, MAX_SCALE};
 

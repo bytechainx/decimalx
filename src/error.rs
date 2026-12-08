@@ -8,6 +8,7 @@ use std::fmt;
 // ---------------------------------------------------------------------------
 
 /// 十进制运算与构造错误（可分类；用户可见 `Display` 为中文）。
+#[expect(clippy::exhaustive_enums, reason = "已冻结的十进制错误枚举，调用方需按变体穷尽匹配")]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecimalError {
     /// scale 超出 [`crate::MAX_SCALE`]。
@@ -47,6 +48,7 @@ impl DecimalError {
 }
 
 /// [`DecimalError`] 的稳定分类标签。
+#[expect(clippy::exhaustive_enums, reason = "已冻结的十进制错误分类枚举，调用方需按变体穷尽匹配")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DecimalErrorKind {
     /// scale 越界

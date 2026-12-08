@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! decimalx 公开消费面：构造器、四则、newtypes、Money/Currency、错误与舍入。
 
 use decimalx::wire::strict::{
@@ -24,24 +30,24 @@ fn constants_and_limits() {
 
 #[test]
 fn decimal_construct_ops_normalize() {
-    let z = Decimal::ZERO;
-    assert_eq!(z.mantissa(), 0);
-    let d = Decimal::new(1234, 2);
-    assert_eq!(d.scale(), 2);
+    let zero = Decimal::ZERO;
+    assert_eq!(zero.mantissa(), 0);
+    let dec = Decimal::new(1234, 2);
+    assert_eq!(dec.scale(), 2);
     assert!(Decimal::try_new(1, 99).is_err());
 
-    let a = Decimal::new(10, 0);
-    let b = Decimal::new(3, 0);
-    assert_eq!(a.checked_add(b).unwrap().mantissa(), 13);
-    assert_eq!(a.checked_sub(b).unwrap().mantissa(), 7);
-    assert_eq!(a.checked_mul(b).unwrap().mantissa(), 30);
-    let q = a.checked_div(b, RoundingStrategy::HalfEven).unwrap();
-    assert_eq!(a.checked_div(b, RoundingStrategy::HalfEven).unwrap(), q);
-    assert_eq!(a.cmp_value(b), Ordering::Greater);
-    assert!(a.eq_value(Decimal::new(100, 1)));
-    let r = a.rescale(2, RoundingStrategy::HalfUp);
-    assert_eq!(r.scale(), 2);
-    assert!(a.checked_rescale(2, RoundingStrategy::HalfEven).is_ok());
+    let lhs = Decimal::new(10, 0);
+    let rhs = Decimal::new(3, 0);
+    assert_eq!(lhs.checked_add(rhs).unwrap().mantissa(), 13);
+    assert_eq!(lhs.checked_sub(rhs).unwrap().mantissa(), 7);
+    assert_eq!(lhs.checked_mul(rhs).unwrap().mantissa(), 30);
+    let quot = lhs.checked_div(rhs, RoundingStrategy::HalfEven).unwrap();
+    assert_eq!(lhs.checked_div(rhs, RoundingStrategy::HalfEven).unwrap(), quot);
+    assert_eq!(lhs.cmp_value(rhs), Ordering::Greater);
+    assert!(lhs.eq_value(Decimal::new(100, 1)));
+    let rescaled = lhs.rescale(2, RoundingStrategy::HalfUp);
+    assert_eq!(rescaled.scale(), 2);
+    assert!(lhs.checked_rescale(2, RoundingStrategy::HalfEven).is_ok());
     assert_eq!(Decimal::new(100, 2).normalize().mantissa(), 1);
 
     // FromStr / Display / to_fixed_string / scientific & rounded parsing
@@ -58,29 +64,29 @@ fn decimal_construct_ops_normalize() {
     assert!(Decimal::from_str("not-a-number").is_err());
 
     // 默认 feature 下生产路径走 checked_*（+/-/* 需 panicking-ops）
-    assert_eq!(a.checked_add(b).unwrap().mantissa(), 13);
-    assert_eq!(a.checked_sub(b).unwrap().mantissa(), 7);
-    assert_eq!(a.checked_mul(b).unwrap().mantissa(), 30);
+    assert_eq!(lhs.checked_add(rhs).unwrap().mantissa(), 13);
+    assert_eq!(lhs.checked_sub(rhs).unwrap().mantissa(), 7);
+    assert_eq!(lhs.checked_mul(rhs).unwrap().mantissa(), 30);
 
     // checked_neg / checked_rem / checked_sum
-    assert_eq!(a.checked_neg(), Some(Decimal::new(-10, 0)));
+    assert_eq!(lhs.checked_neg(), Some(Decimal::new(-10, 0)));
     assert_eq!(Decimal::MIN.checked_neg(), None);
-    assert_eq!(a.checked_rem(b).unwrap(), Decimal::new(1, 0));
-    assert_eq!(Decimal::checked_sum([a, b]).unwrap(), Decimal::new(13, 0));
+    assert_eq!(lhs.checked_rem(rhs).unwrap(), Decimal::new(1, 0));
+    assert_eq!(Decimal::checked_sum([lhs, rhs]).unwrap(), Decimal::new(13, 0));
 
     // wire::strict 与 wire v2 公开面
     assert_eq!(validate_canonical_i128_str("-42").unwrap(), -42);
-    let strict_json = format_strict_decimal_json(d);
-    assert_eq!(parse_strict_decimal_json(&strict_json).unwrap(), d);
-    let strict_wire = DecimalWireV1Strict::from_decimal(d);
-    assert_eq!(strict_wire.to_decimal().unwrap(), d);
-    let money_v2 = MoneyWireV2::from_money(Money::new(d, Currency::from_str("USD").unwrap()));
+    let strict_json = format_strict_decimal_json(dec);
+    assert_eq!(parse_strict_decimal_json(&strict_json).unwrap(), dec);
+    let strict_wire = DecimalWireV1Strict::from_decimal(dec);
+    assert_eq!(strict_wire.to_decimal().unwrap(), dec);
+    let money_v2 = MoneyWireV2::from_money(Money::new(dec, Currency::from_str("USD").unwrap()));
     assert_eq!(money_v2.currency, "USD");
-    let tick_v2 = TickWireV2::try_new("BTCUSDT", a, b, 1_700_000_000_123_000_000).unwrap();
+    let tick_v2 = TickWireV2::try_new("BTCUSDT", lhs, rhs, 1_700_000_000_123_000_000).unwrap();
     assert_eq!(tick_v2.ts_i64().unwrap(), 1_700_000_000_123_000_000);
 
     // 除零
-    let div0 = a.checked_div(Decimal::ZERO, RoundingStrategy::Floor).unwrap_err();
+    let div0 = lhs.checked_div(Decimal::ZERO, RoundingStrategy::Floor).unwrap_err();
     assert_eq!(div0.kind(), DecimalErrorKind::DivisionByZero);
     assert!(div0.to_string().contains("除零"));
 }
@@ -138,8 +144,8 @@ fn newtypes_money_currency_errors() {
     let err = Decimal::try_new(1, 99).unwrap_err();
     assert_eq!(err.kind(), DecimalErrorKind::Scale);
     assert!(err.to_string().contains("scale"));
-    let _k: DecimalErrorKind = err.kind();
-    let _r: DecimalResult<Decimal> = Err(err);
+    let _: DecimalErrorKind = err.kind();
+    let _: DecimalResult<Decimal> = Err(err);
 
     // 全部错误变体 kind + Display
     for (e, kind, needle) in [

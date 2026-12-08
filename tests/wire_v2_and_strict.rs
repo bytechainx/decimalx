@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "集成测试允许断言式 unwrap/expect/panic"
+)]
 //! Wire v1/v2 四向矩阵、`wire::strict` 严格校验与 `checked_neg`/`checked_rem`/`checked_sum` 测试。
 
 use std::fs;
@@ -74,7 +80,7 @@ fn matrix_old_reader_reads_old_v1_fixtures() {
     let money_v1 = load_sample("money_usd.v1.json");
     assert_eq!(money_v1.schema_version, 1);
     assert_eq!(money_v1.type_name, "Money");
-    let decoded_money: Money = serde_json::from_value(money_v1.payload.clone()).unwrap();
+    let decoded_money: Money = serde_json::from_value(money_v1.payload).unwrap();
     assert_eq!(decoded_money.amount(), Decimal::new(999, 2));
     assert_eq!(decoded_money.currency(), Currency::try_new(*b"USD").unwrap());
 
@@ -138,13 +144,13 @@ fn matrix_old_v1_readers_must_reject_v2_fixtures() {
     let money_v2 = load_sample("money_usd.v2.json");
     let err = serde_json::from_value::<Money>(money_v2.payload)
         .expect_err("旧 v1 Money reader 必须拒绝 v2 字符串 currency");
-    assert!(!err.to_string().is_empty());
+    assert_ne!(err.to_string(), "");
 
     // 旧 v1 Tick reader（ts: i64）读 v2 字符串 ts 必须失败
     let tick_v2 = load_sample("tick_bid_ask.v2.json");
     let err = serde_json::from_value::<TickV1Legacy>(tick_v2.payload)
         .expect_err("旧 v1 Tick reader 必须拒绝 v2 字符串 ts");
-    assert!(!err.to_string().is_empty());
+    assert_ne!(err.to_string(), "");
 
     // v2 严格结构体也必须拒绝 v1 形状（数组 currency / 整数 ts）
     let money_v1 = load_sample("money_usd.v1.json");
@@ -239,7 +245,7 @@ fn strict_rejects_non_canonical_mantissa_and_invalid_json() {
         r#"{"mantissa":"100","scale":2,"scale":3}"#,
         r#"{"mantissa":"100"}"#,
         r#"{"scale":2}"#,
-        r#"{}"#,
+        "{}",
         r#"{"mantissa":"100","scale":2,}"#,
         r#"{"mantissa":"100","scale":2} trailing"#,
     ] {

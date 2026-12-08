@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unreachable)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::unreachable,
+    reason = "基准测试允许直接断言与异常中止"
+)]
 //! decimalx 热路径：checked 四则。
 use std::hint::black_box;
 use std::time::Instant;
@@ -10,26 +16,29 @@ fn iters() -> u32 {
 }
 
 fn main() {
-    let n = iters();
-    let a = Decimal::new(123456789, 4);
-    let b = Decimal::new(987654321, 6);
-    for _ in 0..n.min(50) {
-        let _ = black_box(a.checked_add(b));
+    let count = iters();
+    let lhs = Decimal::new(123_456_789, 4);
+    let rhs = Decimal::new(987_654_321, 6);
+    for _ in 0..count.min(50) {
+        let _ = black_box(lhs.checked_add(rhs));
     }
     let start = Instant::now();
     let mut acc = 0i128;
-    for _ in 0..n {
-        let s = a.checked_add(b).expect("add");
-        let d = s.checked_sub(b).expect("sub");
-        let m = d.checked_mul(b).expect("mul");
-        let q = m.checked_div(b, RoundingStrategy::HalfEven).expect("div");
-        acc = acc.wrapping_add(q.mantissa());
-        black_box(q);
+    for _ in 0..count {
+        let sum = lhs.checked_add(rhs).expect("add");
+        let diff = sum.checked_sub(rhs).expect("sub");
+        let prod = diff.checked_mul(rhs).expect("mul");
+        let quot = prod.checked_div(rhs, RoundingStrategy::HalfEven).expect("div");
+        acc = acc.wrapping_add(quot.mantissa());
+        black_box(quot);
     }
     let elapsed = start.elapsed();
-    println!(
-        "bench_decimalx_ops: iters={n} total={elapsed:?} per_iter={:?} acc={}",
-        elapsed / n,
-        black_box(acc)
-    );
+    #[expect(clippy::print_stdout, reason = "基准测试需要向标准输出打印耗时统计")]
+    {
+        println!(
+            "bench_decimalx_ops: iters={count} total={elapsed:?} per_iter={:?} acc={}",
+            elapsed / count,
+            black_box(acc)
+        );
+    }
 }
