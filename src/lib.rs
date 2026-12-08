@@ -656,7 +656,7 @@ fn apply_rounding(q: i128, r: i128, d: i128, strategy: RoundingStrategy) -> Deci
 // ---------------------------------------------------------------------------
 
 mod decimal_serde_wire {
-    use ::serde::de::{self, Unexpected, Visitor};
+    use ::serde::de::{self, IgnoredAny, MapAccess, Unexpected, Visitor};
     use ::serde::{Deserializer, Serializer};
     use std::fmt;
 
@@ -699,8 +699,29 @@ mod decimal_serde_wire {
                 Ok(v)
             }
 
+            fn visit_u128<E: de::Error>(self, v: u128) -> Result<i128, E> {
+                i128::try_from(v).map_err(|_| de::Error::custom("mantissa 超出 i128 范围"))
+            }
+
             fn visit_f64<E: de::Error>(self, _v: f64) -> Result<i128, E> {
-                Err(de::Error::custom("JSON 数字格式的 mantissa 精度不足；请使用十进制整数字符串"))
+                Err(de::Error::custom(
+                    "mantissa 需要精确的整数；请使用十进制整数字符串（或启用 serde_json/arbitrary_precision）",
+                ))
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<i128, A::Error> {
+                // serde_json 启用 arbitrary_precision 后，以单项 map 传递数字原文。
+                const NUMBER_KEY: &str = "$serde_json::private::Number";
+                match map.next_key::<String>()? {
+                    Some(key) if key == NUMBER_KEY => {}
+                    Some(key) => return Err(de::Error::unknown_field(&key, &[NUMBER_KEY])),
+                    None => return Err(de::Error::missing_field(NUMBER_KEY)),
+                }
+                let raw: String = map.next_value()?;
+                if map.next_key::<IgnoredAny>()?.is_some() {
+                    return Err(de::Error::custom("mantissa 数字映射只允许一个字段"));
+                }
+                self.visit_str(&raw)
             }
         }
         deserializer.deserialize_any(MantissaVisitor)

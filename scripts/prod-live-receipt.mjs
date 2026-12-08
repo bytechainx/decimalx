@@ -39,6 +39,7 @@ const headTree = git(["rev-parse", "HEAD^{tree}"]);
 const receipt = {
   schema: "decimalx-prod-live-receipt/v1",
   trust_level: "E1",
+  dry_run: false,
   evidence_id: `E1-decimalx-live-${process.env.CI_JOB_NAME || "local"}-${process.env.CI_PIPELINE_ID || "local"}`,
   commit_sha: commitSha,
   tree_sha: headTree,
