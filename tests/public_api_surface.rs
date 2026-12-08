@@ -2,8 +2,8 @@
 //! decimalx 公开消费面：构造器、四则、newtypes、Money/Currency、错误与舍入。
 
 use decimalx::{
-    Currency, Decimal, DecimalError, DecimalErrorKind, DecimalResult, MAX_SCALE, Money, Price, Qty,
-    Ratio, RoundingStrategy, TECH_MAX_POW10_EXP, WIRE_SCHEMA_VERSION,
+    Currency, Decimal, DecimalError, DecimalErrorKind, DecimalResult, MAX_PARSE_INPUT_BYTES,
+    MAX_SCALE, Money, Price, Qty, Ratio, RoundingStrategy, TECH_MAX_POW10_EXP, WIRE_SCHEMA_VERSION,
 };
 use std::cmp::Ordering;
 use std::str::FromStr;
@@ -11,6 +11,7 @@ use std::str::FromStr;
 #[test]
 fn constants_and_limits() {
     assert_eq!(MAX_SCALE, 18);
+    assert_eq!(MAX_PARSE_INPUT_BYTES, 1024);
     assert_eq!(TECH_MAX_POW10_EXP, 38);
     assert_eq!(WIRE_SCHEMA_VERSION, 1);
 }
@@ -37,11 +38,17 @@ fn decimal_construct_ops_normalize() {
     assert!(a.checked_rescale(2, RoundingStrategy::HalfEven).is_ok());
     assert_eq!(Decimal::new(100, 2).normalize().mantissa(), 1);
 
-    // FromStr / Display
+    // FromStr / Display / to_fixed_string / scientific & rounded parsing
     let parsed = Decimal::from_str("12.34").unwrap();
     assert_eq!(parsed.mantissa(), 1234);
     assert_eq!(parsed.scale(), 2);
     assert_eq!(parsed.to_string(), "12.34");
+    assert_eq!(Decimal::new(595_010, 2).to_fixed_string(), "5950.10");
+    assert_eq!(Decimal::from_scientific_str("1.5e-6").unwrap(), Decimal::new(15, 7));
+    assert_eq!(
+        Decimal::from_str_rounded("1e-19", 18, RoundingStrategy::Ceiling).unwrap(),
+        Decimal::new(1, 18)
+    );
     assert!(Decimal::from_str("not-a-number").is_err());
 
     // 默认 feature 下生产路径走 checked_*（+/-/* 需 panicking-ops）

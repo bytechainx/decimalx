@@ -1,7 +1,7 @@
 //! `Decimal` 周边的价格、数量、比率、币种与金额值对象。
 
 use super::*;
-use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use ::serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
 /// 价格（newtype，spec §4.2）。内部值私有，仅能包裹已校验 [`Decimal`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -143,7 +143,7 @@ impl Money {
 
 impl Serialize for Money {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeStruct;
+        use ::serde::ser::SerializeStruct;
         let mut st = serializer.serialize_struct("Money", 2)?;
         st.serialize_field("amount", &self.amount)?;
         st.serialize_field("currency", &self.currency)?;

@@ -26,23 +26,78 @@
 #![deny(missing_docs)]
 #![deny(unreachable_pub)]
 
-use serde::de::{self, Deserializer};
-use serde::{Deserialize, Serialize, Serializer};
+use ::serde::de::{self, Deserializer};
+use ::serde::{Deserialize, Serialize, Serializer};
 use std::cmp::Ordering;
 use std::hash::{Hash, Hasher};
 
 mod error;
+/// 将 [`Decimal`] 序列化/反序列化为规范化十进制字符串（不改变默认 `WIRE_SCHEMA_VERSION = 1`）。
+///
+/// - 序列化：输出规范化去尾零十进制字符串（经 [`std::fmt::Display`]，如 `"5950.1"`、`"0"`）；
+///   如需保留当前 `scale` 尾随零，请使用 [`serde_str_fixed`]。
+/// - 反序列化：仅接受字符串（显式拒绝 JSON 浮点数与整数），走 [`std::str::FromStr`] 校验路径。
+pub mod serde_str;
 mod text;
 mod types;
 
 pub use error::{DecimalError, DecimalErrorKind};
 pub use types::{Currency, Money, Price, Qty, Ratio};
 
+/// `Option<Decimal>` 对应的十进制字符串 `serde` 适配模块（`None` 映射为 JSON `null`）。
+pub mod serde_str_option {
+    use crate::Decimal;
+    use ::serde::{Deserializer, Serializer};
+
+    /// `Some(d)` 序列化为规范化十进制字符串，`None` 序列化为 `null`。
+    pub fn serialize<S: Serializer>(
+        value: &Option<Decimal>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        crate::serde_str::serialize_option(value, serializer)
+    }
+
+    /// `null` 反序列化为 `None`，字符串经 [`std::str::FromStr`] 校验后返回 `Some(d)`。
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Decimal>, D::Error> {
+        crate::serde_str::deserialize_option(deserializer)
+    }
+}
+
+/// 保留当前 `scale` 尾随零的字符串 `serde` 适配模块（如 `Decimal::new(595010, 2)` → `"5950.10"`）。
+pub mod serde_str_fixed {
+    use crate::Decimal;
+    use ::serde::{Deserializer, Serializer};
+
+    /// 按当前 `scale` 序列化为保留尾随小数零的十进制字符串（[`Decimal::to_fixed_string`]）。
+    pub fn serialize<S: Serializer>(value: &Decimal, serializer: S) -> Result<S::Ok, S::Error> {
+        crate::serde_str::serialize_fixed(value, serializer)
+    }
+
+    /// 从十进制字符串反序列化（仅接受字符串，经 [`std::str::FromStr`] 校验）。
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Decimal, D::Error> {
+        crate::serde_str::deserialize_fixed(deserializer)
+    }
+}
+
+/// Opt-in 十进制字符串 `serde` 适配模块集合（兼容 `#[serde(with = "decimalx::serde::str")]` 习惯）。
+///
+/// 不改变 [`Decimal`] 默认 `WIRE_SCHEMA_VERSION = 1` 的 `{mantissa, scale}` 序列化形状。
+pub mod serde {
+    pub use crate::serde_str as str;
+    pub use crate::serde_str_fixed as str_fixed;
+    pub use crate::serde_str_option as str_option;
+}
+
 /// 十进制 API 的 `Result` 别名。
 pub type DecimalResult<T> = Result<T, DecimalError>;
 
 /// 生产 fallible API 强制的最大 scale（常见 NUMERIC(38,18) / 交易所精度）。
 pub const MAX_SCALE: u8 = 18;
+
+/// 纯文本科学计数法与舍入解析入口允许的最大输入字节数（防超长文本 DoS）。
+pub const MAX_PARSE_INPUT_BYTES: usize = 1024;
 
 /// i128 可表示的最大 `10^exp` 指数。
 pub const TECH_MAX_POW10_EXP: u32 = 38;
@@ -573,8 +628,8 @@ fn apply_rounding(q: i128, r: i128, d: i128, strategy: RoundingStrategy) -> Deci
 // ---------------------------------------------------------------------------
 
 mod decimal_serde_wire {
-    use serde::de::{self, Unexpected, Visitor};
-    use serde::{Deserializer, Serializer};
+    use ::serde::de::{self, Unexpected, Visitor};
+    use ::serde::{Deserializer, Serializer};
     use std::fmt;
 
     /// JSON 交换写入：`mantissa` 十进制整数字符串（RFC cross-language wire v1）。
@@ -634,7 +689,7 @@ impl Serialize for MantissaStr {
 
 impl Serialize for Decimal {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        use serde::ser::SerializeStruct;
+        use ::serde::ser::SerializeStruct;
         let mut st = serializer.serialize_struct("Decimal", 2)?;
         st.serialize_field("mantissa", &MantissaStr(self.mantissa))?;
         st.serialize_field("scale", &self.scale)?;

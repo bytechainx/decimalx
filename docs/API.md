@@ -10,6 +10,7 @@
 | 符号 | 说明 |
 |------|------|
 | `MAX_SCALE` | `18` |
+| `MAX_PARSE_INPUT_BYTES` | `1024`（科学计数法与舍入解析输入上限） |
 | `TECH_MAX_POW10_EXP` | `38` |
 | `WIRE_SCHEMA_VERSION` | `1`（Decimal/Money/Currency JSON shape） |
 
@@ -22,7 +23,9 @@
 | `checked_add` / `checked_sub` / `checked_mul` / `checked_div` | 四则 |
 | `rescale` / `checked_rescale` / `normalize` | 缩位与规范化 |
 | `cmp_value` / `eq_value` | 数值比较 |
-| `FromStr` / `Display` | 文本往返 |
+| `FromStr` / `Display` / `to_fixed_string` | 规范文本往返与保留当前 `scale` 定标输出 |
+| `from_scientific_str` / `from_str_rounded` | 零浮点纯文本科学计数法解析与显式舍入解析 |
+| `serde_str` / `serde_str_option` / `serde_str_fixed`（及 `serde::{str, str_option, str_fixed}`） | Opt-in 十进制字符串 `serde` 适配模块（拒绝 JSON 数字） |
 | `+` / `-` / `*` | panicking 运算符；**仅** feature `panicking-ops`（默认关闭；资金路径禁用） |
 | serde `{mantissa, scale}` | wire v1；反序列化强制 `scale ≤ MAX_SCALE` |
 
