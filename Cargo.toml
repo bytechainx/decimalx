@@ -22,7 +22,7 @@ panicking-ops = []
 
 [dependencies]
 # rev 须与 workspace crates.lock.json 登记的 kernel SHA 对齐
-kernel = { version = "0.5.0", git = "https://github.com/bytechainx/kernel.git", rev = "3c0f2c1ec76e7ab06a0fd3977a56a837faed5884" }
+kernel = { version = "0.5.0", git = "https://github.com/bytechainx/kernel.git", rev = "dd0ff719552e67ae3c6fe9abb21e3135a7aa4be4" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
