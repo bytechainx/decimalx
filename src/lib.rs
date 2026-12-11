@@ -1,5 +1,10 @@
 //! decimalx —— `/types/` 十进制数值类型（ADR-006/007，spec §4.2）。
 //!
+// [INPUT]: 依赖子模块提供运算、文本转换和序列化实现。
+// [OUTPUT]: 定义 `Decimal`、公开常量和字符串 `serde` 入口。
+// [POS]: 维护十进制表示、构造不变量与 crate 公开入口。
+// [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
+//!
 //! 纯基础数值层，无业务逻辑。`Decimal` 族唯一定义点（ADR-007）。
 //! 禁止 `f32`/`f64` 参与任何金额/数量运算；除法必须显式指定 [`RoundingStrategy`]。
 //!
@@ -313,109 +318,6 @@ impl Decimal {
     /// 比较：scale 对齐后值相同。
     pub fn eq_value(self, other: Decimal) -> bool {
         self.cmp_value(other) == Ordering::Equal
-    }
-
-    /// 加减法：scale 对齐到较大值；溢出返回 `Err`（ADR-006 `checked_add`）。
-    ///
-    /// # Errors
-    ///
-    /// 当 scale 对齐或 mantissa 相加超出 `i128` 表示范围时返回 [`DecimalError`]。
-    pub fn checked_add(self, rhs: Decimal) -> DecimalResult<Decimal> {
-        let scale = self.scale.max(rhs.scale);
-        let a = self.try_align_scale(scale)?;
-        let b = rhs.try_align_scale(scale)?;
-        let mantissa =
-            a.mantissa.checked_add(b.mantissa).ok_or(DecimalError::RepresentationOverflow)?;
-        Decimal { mantissa, scale }.finish()
-    }
-
-    /// 减法：scale 对齐到较大值；溢出返回 `Err`（ADR-006 `checked_sub`）。
-    ///
-    /// # Errors
-    ///
-    /// 当 scale 对齐或 mantissa 相减超出 `i128` 表示范围时返回 [`DecimalError`]。
-    pub fn checked_sub(self, rhs: Decimal) -> DecimalResult<Decimal> {
-        let scale = self.scale.max(rhs.scale);
-        let a = self.try_align_scale(scale)?;
-        let b = rhs.try_align_scale(scale)?;
-        let mantissa =
-            a.mantissa.checked_sub(b.mantissa).ok_or(DecimalError::RepresentationOverflow)?;
-        Decimal { mantissa, scale }.finish()
-    }
-
-    /// 乘法：mantissa 相乘、scale 相加；溢出返回 `Err`。
-    ///
-    /// # Errors
-    ///
-    /// 当 mantissa 乘法溢出或规范化后的结果 scale 超出 [`MAX_SCALE`] 时返回 [`DecimalError`]。
-    pub fn checked_mul(self, rhs: Decimal) -> DecimalResult<Decimal> {
-        let mantissa =
-            self.mantissa.checked_mul(rhs.mantissa).ok_or(DecimalError::MantissaOverflow)?;
-        let scale = self
-            .scale
-            .checked_add(rhs.scale)
-            .ok_or(DecimalError::ScaleOutOfRange { scale: u8::MAX, max: MAX_SCALE })?;
-        Decimal { mantissa, scale }.finish()
-    }
-
-    /// 取反：`mantissa` 取相反数、`scale` 不变；`i128::MIN` 溢出时返回 `None`。
-    #[must_use]
-    pub fn checked_neg(self) -> Option<Self> {
-        self.mantissa.checked_neg().map(|mantissa| Self { mantissa, scale: self.scale })
-    }
-
-    /// 求余：scale 对齐到较大值后做截断求余（余数与被除数同号）；除零或溢出返回 `Err`。
-    ///
-    /// # Errors
-    ///
-    /// 当除数为零或对齐/求余发生溢出时返回对应的 [`DecimalError`]。
-    pub fn checked_rem(self, rhs: Self) -> DecimalResult<Self> {
-        if rhs.mantissa == 0 {
-            return Err(DecimalError::DivisionByZero);
-        }
-        let scale = self.scale.max(rhs.scale);
-        let a = self.try_align_scale(scale)?;
-        let b = rhs.try_align_scale(scale)?;
-        let mantissa = a.mantissa.checked_rem(b.mantissa).ok_or(DecimalError::MantissaOverflow)?;
-        Self { mantissa, scale }.finish()
-    }
-
-    /// 受检迭代求和：依次调用 [`Self::checked_add`]，空迭代器返回 [`Self::ZERO`]，任一步溢出返回 `Err`。
-    ///
-    /// # Errors
-    ///
-    /// 当累加过程任一步发生溢出时返回 [`DecimalError::MantissaOverflow`]。
-    pub fn checked_sum<I: IntoIterator<Item = Self>>(iter: I) -> DecimalResult<Self> {
-        let mut acc = Self::ZERO;
-        for item in iter {
-            acc = acc.checked_add(item)?;
-        }
-        Ok(acc)
-    }
-
-    /// 除法：必须显式指定舍入策略（ADR-006 `checked_div`）。
-    ///
-    /// 结果 scale = `max(self.scale, other.scale)`。
-    /// 数值：`round(m1 * 10^(s_r - s1 + s2) / m2)`，等价于对齐双方后再按目标 scale 定点除。
-    ///
-    /// # Errors
-    ///
-    /// 当除数为零、中间值或舍入溢出时返回 [`DecimalError`]。
-    pub fn checked_div(self, other: Decimal, strategy: RoundingStrategy) -> DecimalResult<Decimal> {
-        if other.mantissa == 0 {
-            return Err(DecimalError::DivisionByZero);
-        }
-        // 双方 scale ≤ MAX_SCALE ⇒ target_scale ≤ MAX_SCALE
-        let target_scale = self.scale.max(other.scale);
-        // exp = (target_scale - self.scale) + other.scale ≥ 0
-        let exp = u32::from(target_scale - self.scale) + u32::from(other.scale);
-        let factor = Self::pow10(exp).ok_or(DecimalError::RepresentationOverflow)?;
-        let numerator = self.mantissa.checked_mul(factor).ok_or(DecimalError::MantissaOverflow)?;
-        let denominator = other.mantissa;
-        let q = numerator.checked_div(denominator).ok_or(DecimalError::MantissaOverflow)?;
-        let r = numerator.checked_rem(denominator).ok_or(DecimalError::MantissaOverflow)?;
-        let rounded = apply_rounding(q, r, denominator, strategy)?;
-        Decimal { mantissa: rounded, scale: target_scale }.finish()
     }
 
     /// 显式缩位/扩位到目标 scale（ADR-006）。
