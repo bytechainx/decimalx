@@ -1,3 +1,5 @@
+//! `scientific` 子模块。
+
 // [INPUT]: 依赖 `Decimal` 的精度上限与 `RoundingStrategy`。
 // [OUTPUT]: 提供精确解析与按指定精度舍入的解析入口。
 // [POS]: 解析科学计数法并将整数尾数转换为定点值。
