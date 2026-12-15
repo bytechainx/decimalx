@@ -230,7 +230,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "kernel"
 version = "0.5.0"
-source = "git+https://github.com/bytechainx/kernel.git?rev=87312c07e2ae2f96767171006e5496f9d3304988#87312c07e2ae2f96767171006e5496f9d3304988"
+source = "git+https://github.com/bytechainx/kernel.git?rev=6327b4cc1db701eb6e666a2a8135a9c34476bcbb#6327b4cc1db701eb6e666a2a8135a9c34476bcbb"
 dependencies = [
  "loom",
  "thiserror",
