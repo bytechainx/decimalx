@@ -4,6 +4,23 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-24
+
+### 新增
+
+- 可选 `serde_str` 序列化支持，以及纯文本科学计数法与舍入解析。
+- `wire::strict`、v2 严格结构体，以及 `checked_neg`、`checked_rem`、`checked_sum` 受检算术入口。
+
+### 修复
+
+- 修复 wire 整数兼容边界。
+
+### 变更
+
+- 拆分十进制运算、舍入与 wire 序列化模块，并同步 `kernel` 依赖基线及 CI 模板。
+
+### 测试
+
 - 新增 Feature 040 SHA-256 绑定跨语言黄金向量回归测试（`tests/fixtures/type-vectors.json` 与 `tests/golden_type_vectors.rs`），验证全部 71 组 `decimalx` 适用向量。
 
 ## [0.2.0] - 2026-11-17
