@@ -1,3 +1,5 @@
 /target/
 /graft/
 .omc/
+/.local/
+/.worktrees/
