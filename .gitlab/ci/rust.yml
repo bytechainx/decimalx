@@ -1,5 +1,5 @@
 # [INPUT]: 共享治理模板、Rust 镜像与仓库源码。
-# [OUTPUT]: 运行精确数值生产示例并归档验证回执。
+# [OUTPUT]: 强制 cargo-deny 供应链门禁，运行精确数值生产示例并归档验证回执。
 # [POS]: decimalx 的专用作业，由根目录 .gitlab-ci.yml 引入。
 # [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
@@ -10,6 +10,16 @@
     key: "${CI_TRUST_LEVEL}-rust-v2-src-${CI_PROJECT_PATH_SLUG}"
     paths:
       - .cargo/registry/cache/
+
+supply-chain:
+  extends: .rust
+  stage: test
+  needs: []
+  tags: [ci-github]
+  script:
+    - !reference [.credential-isolation-guard, script]
+    - if ! [ -x /usr/local/bin/cargo-deny ]; then cargo install cargo-deny --locked; fi
+    - cargo deny check
 
 decimalx-prod-live:
   extends: .rust
