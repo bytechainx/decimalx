@@ -4,7 +4,7 @@
 - 治理版本：`2.0.0`
 - repo_id：`decimalx`（profile `rust-module`）
 - canonical：GitHub `bytechainx/decimalx`（repository_id 1384264544，默认分支 `main`）
-- mirror：GitLab `xhyperium/type/decimalx`（project_id 30，github_to_gitlab）
+- mirror：GitLab `foundation/type/decimalx`（project_id 30，github_to_gitlab）
 - CI/CD 平台：GitLab Only（Verified Before Push，禁止双 pushurl 与直推 main）
 - policy_id：`repository-governance`
 - 适用检查项（10）：`repository_identity`、`branch_policy`、`ci_authority`、`mirror_configuration`、`verified_before_push`、`promotion_isolation`、`cargo_format`、`cargo_clippy`、`cargo_test`、`cargo_doc`
