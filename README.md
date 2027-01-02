@@ -11,7 +11,7 @@
 
 ## 获取源码
 
-`kernel` 以 Git 依赖消费（`rev` 与 workspace `crates.lock.json` 登记 SHA 对齐），只克隆本仓即可构建。
+`kernel` 是可选的 Git 依赖（`rev` 与 workspace `crates.lock.json` 登记 SHA 对齐），由默认启用的 `kernel-interop` feature 引入。
 
 消费方使用 Git 依赖：
 
@@ -19,6 +19,10 @@
 [dependencies]
 decimalx = { version = "0.2.0", git = "https://github.com/bytechainx/decimalx.git", rev = "<DECIMALX_SHA>" }
 ```
+
+## `kernel-interop` 迁移
+
+`kernel-interop` 是过渡 feature，提供从 `DecimalError` 到 `kernel::XError` 的 `From` 转换，将错误归类为 `Invalid`，并将原始 `DecimalError` 保留为错误来源。该 feature 将在下一个不兼容版本中移除。下游应改用 `map_err` 或显式转换函数，保留错误分类和 `source` 链。下游可以在 `decimalx` 依赖声明中设置 `default-features = false`，提前验证迁移结果。
 
 ## 主要类型
 

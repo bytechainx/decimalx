@@ -7,11 +7,13 @@
 )]
 //! 完整边界策略表驱动测试（W1 / DEFER-4）。
 
+#[cfg(feature = "kernel-interop")]
+use decimalx::DecimalError;
 use decimalx::{
-    Currency, Decimal, DecimalError, DecimalErrorKind, MAX_SCALE, Money, RoundingStrategy,
-    TECH_MAX_POW10_EXP,
+    Currency, Decimal, DecimalErrorKind, MAX_SCALE, Money, RoundingStrategy, TECH_MAX_POW10_EXP,
 };
 use proptest::prelude::*;
+#[cfg(feature = "kernel-interop")]
 use std::error::Error;
 
 #[test]
@@ -66,6 +68,7 @@ proptest! {
     }
 }
 
+#[cfg(feature = "kernel-interop")]
 #[test]
 fn decimal_error_conversion_preserves_source_chain() {
     let error: kernel::XError = DecimalError::DivisionByZero.into();

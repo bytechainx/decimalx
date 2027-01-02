@@ -1,5 +1,6 @@
 //! 十进制运算与构造错误类型及其分类。
 
+#[cfg(feature = "kernel-interop")]
 use kernel::XError;
 use std::fmt;
 
@@ -85,6 +86,7 @@ impl fmt::Display for DecimalError {
 
 impl std::error::Error for DecimalError {}
 
+#[cfg(feature = "kernel-interop")]
 impl From<DecimalError> for XError {
     fn from(err: DecimalError) -> Self {
         let context = err.to_string();

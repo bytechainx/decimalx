@@ -1256,6 +1256,7 @@ mod tests {
         assert_eq!(Decimal::try_new(105, 2).unwrap().to_string(), "1.05");
     }
 
+    #[cfg(feature = "kernel-interop")]
     #[test]
     fn decimal_error_kinds_and_xerror_from() {
         use kernel::XError;

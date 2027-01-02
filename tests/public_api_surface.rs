@@ -165,9 +165,11 @@ fn newtypes_money_currency_errors() {
         assert!(e.to_string().contains(needle), "display {:?} missing {needle}", e.to_string());
     }
 
-    // XError 转换
-    let xe: kernel::XError = DecimalError::InvalidCurrency.into();
-    assert_eq!(xe.kind(), kernel::ErrorKind::Invalid);
+    #[cfg(feature = "kernel-interop")]
+    {
+        let xe: kernel::XError = DecimalError::InvalidCurrency.into();
+        assert_eq!(xe.kind(), kernel::ErrorKind::Invalid);
+    }
 
     // serde 往返（当前字段 shape 事实）
     let json = serde_json::to_string(&d).unwrap();
