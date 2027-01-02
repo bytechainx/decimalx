@@ -4,7 +4,7 @@
 # [PROTOCOL]: 变更时更新此头部，然后检查 CLAUDE.md
 
 .rust:
-  image: git.xhyperium.com:5050/xhyperium/workspace/rust-ci@sha256:e28758ede290ecc61a1cd96bf5fe45258d68b42273c74ca654e7dce30f2c4a30
+  image: git.xhyperium.com:5050/2035/governance/rust-ci@sha256:e28758ede290ecc61a1cd96bf5fe45258d68b42273c74ca654e7dce30f2c4a30
   tags: [ci-rust]
   cache:
     key: "${CI_TRUST_LEVEL}-rust-v2-src-${CI_PROJECT_PATH_SLUG}"
